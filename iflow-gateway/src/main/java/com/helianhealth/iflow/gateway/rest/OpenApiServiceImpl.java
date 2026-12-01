@@ -1,6 +1,8 @@
 package com.helianhealth.iflow.gateway.rest;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
@@ -9,12 +11,16 @@ import com.helianhealth.iflow.common.domain.run.StartWorkflowRequest;
 import com.helianhealth.iflow.common.exception.WorkFlowConfigException;
 import com.helianhealth.iflow.common.exception.WorkFlowErrorCode;
 import com.helianhealth.iflow.common.exception.WorkFlowException;
+import com.helianhealth.iflow.common.utils.XmlMapParser;
 import com.helianhealth.iflow.core.model.WorkflowModel;
 import com.helianhealth.iflow.core.service.WorkflowExecutionService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -23,6 +29,7 @@ import java.util.Map;
 public class OpenApiServiceImpl implements OpenApiService {
 
     private static final String RESPONSE_KEY = "response";
+    private static final JsonFactory JSON_FACTORY = new JsonFactory();
 
     private final WorkflowExecutionService workflowExecutionService;
     private final ObjectWriter jsonWriter;
@@ -35,7 +42,7 @@ public class OpenApiServiceImpl implements OpenApiService {
     }
 
     @Override
-    public String invoke(OpenApiRequest request) {
+    public ResponseEntity<String> invoke(OpenApiRequest request) {
         String workflowRoute = normalizeWorkflowRoute(request.path());
         try {
             WorkflowModel executed =
@@ -76,7 +83,7 @@ public class OpenApiServiceImpl implements OpenApiService {
         return route;
     }
 
-    private String toOpenApiResponse(WorkflowModel workflow) {
+    private ResponseEntity<String> toOpenApiResponse(WorkflowModel workflow) {
         if (!workflow.getStatus().isSuccessful()) {
             return buildErrorResponse(
                     WorkFlowErrorCode.INTERNAL_ERROR.getCode(),
@@ -84,9 +91,36 @@ public class OpenApiServiceImpl implements OpenApiService {
         }
         Object output = workflow.getOutput();
         if (output instanceof Map<?, ?> map && map.get(RESPONSE_KEY) != null) {
-            return String.valueOf(map.get(RESPONSE_KEY));
+            output = String.valueOf(map.get(RESPONSE_KEY));
         }
-        return output instanceof String text ? text : toJsonString(output);
+        if (output instanceof String text) {
+            return ResponseEntity.ok().contentType(detectContentType(text)).body(text);
+        }
+        return jsonResponse(output);
+    }
+
+    private static MediaType detectContentType(String text) {
+        // 字符串解析器将 BOM 视为正文字符，只在 XML 格式检测时跳过它。
+        String xml = text.startsWith("\uFEFF") ? text.substring(1) : text;
+        if (xml.stripLeading().startsWith("<")) {
+            try {
+                XmlMapParser.parse(xml);
+                return XML_RESPONSE_TYPE;
+            } catch (IllegalArgumentException e) {
+                return TEXT_RESPONSE_TYPE;
+            }
+        }
+        try (JsonParser parser = JSON_FACTORY.createParser(text)) {
+            if (parser.nextToken() != null) {
+                parser.skipChildren();
+                if (parser.nextToken() == null) {
+                    return MediaType.APPLICATION_JSON;
+                }
+            }
+        } catch (IOException e) {
+            return TEXT_RESPONSE_TYPE;
+        }
+        return TEXT_RESPONSE_TYPE;
     }
 
     private String resolveFailureMessage(WorkflowModel workflow) {
@@ -96,18 +130,18 @@ public class OpenApiServiceImpl implements OpenApiService {
         return workflow.getStatus().name();
     }
 
-    private String buildErrorResponse(int code, String message) {
+    private ResponseEntity<String> buildErrorResponse(int code, String message) {
         Map<String, Object> error = new LinkedHashMap<>();
         error.put("code", code);
         if (message != null) {
             error.put("message", message);
         }
-        return toJsonString(error);
+        return jsonResponse(error);
     }
 
-    private String toJsonString(Object value) {
+    private ResponseEntity<String> jsonResponse(Object value) {
         try {
-            return jsonWriter.writeValueAsString(value);
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(jsonWriter.writeValueAsString(value));
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("JSON序列化失败: " + e.getMessage(), e);
         }

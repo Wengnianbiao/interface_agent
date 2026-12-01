@@ -181,7 +181,7 @@ public class OpenApiRequestReader {
             Map<String, Object> files,
             String rawBody) {
         return new OpenApiRequest(body, query, headers, files, request.getMethod(),
-                OpenApiPaths.pathWithinApplication(request), rawBody);
+                OpenApiPaths.pathWithinApplication(request), rawBody, request.getRemoteAddr());
     }
 
     private byte[] readLimited(InputStream input, long reportedLength, long alreadyRead) throws IOException {

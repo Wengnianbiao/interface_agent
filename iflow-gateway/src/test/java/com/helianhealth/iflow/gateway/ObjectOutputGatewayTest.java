@@ -19,8 +19,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.http.MediaType;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,22 +37,39 @@ class ObjectOutputGatewayTest {
 
     static Stream<Arguments> responses() {
         return Stream.of(
-                Arguments.of(List.of(1, 2), "[1,2]"),
-                Arguments.of(Map.of("code", "OK"), "{\"code\":\"OK\"}"),
-                Arguments.of("<response>ok</response>", "<response>ok</response>"),
-                Arguments.of(42, "42"),
-                Arguments.of(new BigDecimal("1234567890.12345678901234567890"), "1234567890.12345678901234567890"),
-                Arguments.of(false, "false"),
-                Arguments.of(null, "null"),
-                Arguments.of(Map.of("response", "legacy response"), "legacy response"));
+                Arguments.of(List.of(1, 2), "[1,2]", MediaType.APPLICATION_JSON),
+                Arguments.of(Map.of("code", "OK"), "{\"code\":\"OK\"}", MediaType.APPLICATION_JSON),
+                Arguments.of(42, "42", MediaType.APPLICATION_JSON),
+                Arguments.of(new BigDecimal("1234567890.12345678901234567890"), "1234567890.12345678901234567890",
+                        MediaType.APPLICATION_JSON),
+                Arguments.of(false, "false", MediaType.APPLICATION_JSON),
+                Arguments.of(null, "null", MediaType.APPLICATION_JSON),
+                Arguments.of("  \"原文\"\n", "  \"原文\"\n", MediaType.APPLICATION_JSON),
+                Arguments.of("null", "null", MediaType.APPLICATION_JSON),
+                Arguments.of("{} []", "{} []", MediaType.TEXT_PLAIN),
+                Arguments.of("<response>ok</response>", "<response>ok</response>", MediaType.APPLICATION_XML),
+                Arguments.of("<response>未闭合", "<response>未闭合", MediaType.TEXT_PLAIN),
+                Arguments.of(
+                        "<!DOCTYPE response [<!ENTITY example 'text'>]><response>&example;</response>",
+                        "<!DOCTYPE response [<!ENTITY example 'text'>]><response>&example;</response>",
+                        MediaType.TEXT_PLAIN),
+                Arguments.of("", "", MediaType.TEXT_PLAIN),
+                Arguments.of(Map.of("response", "legacy response"), "legacy response", MediaType.TEXT_PLAIN),
+                Arguments.of(Map.of("response", 42), "42", MediaType.APPLICATION_JSON));
     }
 
     @ParameterizedTest
     @MethodSource("responses")
-    void openApiReturnsRawWorkflowValues(Object output, String expected) {
+    void openApiReturnsRawWorkflowValues(Object output, String expected, MediaType expectedType) {
         OpenApiServiceImpl gateway = new OpenApiServiceImpl(syncService(request -> completed(output)), objectMapper);
-        assertEquals(expected, gateway.invoke(new OpenApiRequest(
-                "request", Map.of(), Map.of(), "POST", "/test", null)));
+        var response = gateway.invoke(new OpenApiRequest("request", Map.of(), Map.of(), "POST", "/test", null));
+        MediaType contentType = response.getHeaders().getContentType();
+        assertEquals(expected, response.getBody());
+        assertEquals(expectedType.getType(), contentType.getType());
+        assertEquals(expectedType.getSubtype(), contentType.getSubtype());
+        if (!MediaType.APPLICATION_JSON.equals(expectedType)) {
+            assertEquals(StandardCharsets.UTF_8, contentType.getCharset());
+        }
     }
 
     @Test
@@ -69,7 +88,7 @@ class ObjectOutputGatewayTest {
         OpenApiServiceImpl gateway = new OpenApiServiceImpl(syncService(request -> completed(output)), mapper);
 
         assertEquals("{\"amount\":\"123.450\",\"missing\":null,\"nested\":{\"missing\":null}}",
-                gateway.invoke(new OpenApiRequest("request", Map.of(), Map.of(), "POST", "/test", null)));
+                gateway.invoke(new OpenApiRequest("request", Map.of(), Map.of(), "POST", "/test", null)).getBody());
         assertTrue(mapper.isEnabled(SerializationFeature.INDENT_OUTPUT));
         assertFalse(mapper.readTree(mapper.writeValueAsString(output)).has("missing"));
     }

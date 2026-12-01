@@ -19,6 +19,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -81,6 +83,7 @@ class OpenApiMultipartServerTest {
 
         assertEquals(200, response.statusCode());
         assertEquals(1, STARTS.get());
+        assertEquals("127.0.0.1", capturedInput.get("clientIp"));
         assertEquals(Map.of("name", "张三"), capturedInput.get("body"));
         assertTrue(capturedInput.containsKey("rawBody"));
         assertNull(capturedInput.get("rawBody"));
@@ -262,7 +265,7 @@ class OpenApiMultipartServerTest {
             return request -> {
                 STARTS.incrementAndGet();
                 capturedInput = request.toWorkflowInput();
-                return "{}";
+                return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body("{}");
             };
         }
 

@@ -11,7 +11,19 @@ public record OpenApiRequest(
         Map<String, Object> files,
         String method,
         String path,
-        String rawBody) {
+        String rawBody,
+        String clientIp) {
+
+    public OpenApiRequest(
+            Object body,
+            Map<String, Object> query,
+            Map<String, Object> headers,
+            Map<String, Object> files,
+            String method,
+            String path,
+            String rawBody) {
+        this(body, query, headers, files, method, path, rawBody, null);
+    }
 
     public OpenApiRequest(
             Object body,
@@ -32,6 +44,7 @@ public record OpenApiRequest(
         input.put("method", method);
         input.put("path", path);
         input.put("rawBody", rawBody);
+        input.put("clientIp", clientIp);
         return input;
     }
 }

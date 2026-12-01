@@ -45,7 +45,9 @@ Jarvis 兼容入口仍为 `POST /HLOpenApi/Hjk`，按请求体中的 `BusinessMe
 
 ## HTTP 工作流入参
 
-通用 REST 的工作流输入包含 `body`、`rawBody`、`query`、`headers`、`files`、`method`、`path`。`body` 保存解析后的请求体，业务字段不再直接放在工作流输入顶层。
+通用 REST 的工作流输入包含 `body`、`rawBody`、`query`、`headers`、`files`、`method`、`path`、`clientIp`。`body` 保存解析后的请求体，业务字段不再直接放在工作流输入顶层。
+
+`${workflow.input.clientIp}` 记录 Servlet 提供的请求来源地址。直连时取调用方 IP，经过 Nginx 时需要由 Servlet 容器按可信代理配置还原来源地址。未配置还原时，该字段记录 Nginx 的连接地址。控制台的 `/start-http` 复用同一读取器，记录调试请求的来源地址。
 
 Jarvis 的 Controller 接收 `HttpServletRequest`，使用独立的 `JarvisRequestReader` 读取固定 JSON 对象请求体，工作流输入包含 `body` 和 `rawBody`，保留 `BusinessMethod`、`BusinessCode`、`data` 等字段的原始名称和层级，不只提取 `data`。
 
@@ -58,3 +60,11 @@ Jarvis 的 Controller 接收 `HttpServletRequest`，使用独立的 `JarvisReque
 控制台“执行工作流”页面的 Body 区域采用 Postman 的交互方式，支持无请求体、`form-data`、`x-www-form-urlencoded` 和 `raw`；`raw` 可选择 JSON、XML 或纯文本，表单以键值行编辑，`form-data` 可选择文本或文件。页面通过 `POST /api/workflow/execution/start-http?route=...&version=...` 发送请求体及对应的 `Content-Type`，复用网关读取器生成 `body`、`rawBody` 等入参，再异步启动所选路由和版本并返回实例 ID。`path` 使用 `/<route>`，`query` 为空，启动参数不混入业务查询参数。恢复历史入参时优先使用保存的 `Content-Type` 和 `rawBody` 自动选择编辑模式；缺少请求头时识别报文格式，表单恢复键值行，文件从保存的 `contentBase64` 恢复。原 `/start` 接口继续接收完整工作流 JSON 入参。
 
 项目未上线，接口及初始化建表脚本直接采用新格式。旧 `name/displayName` 协议和既有开发数据的迁移不在本次范围内。
+
+## 通用 REST 工作流响应
+
+工作流最终输出决定响应的 `Content-Type`。对象、数组、数值、布尔值、`null` 和工作流错误响应使用 `application/json`。字符串和历史 `response` 字段按原文返回，完整 JSON 使用 `application/json`，通过 XML 校验的文档使用 `application/xml`，其余使用 `text/plain`。XML 和纯文本使用 UTF-8。
+
+网关根据 `Accept` 校验调用方是否接受实际格式。例如，`Accept: application/xml, application/json` 可以接收 JSON 输出，响应头为 `application/json`。省略 `Accept` 时接受所有支持的格式。精确类型上的 `q=0` 优先于可匹配的通配符。
+
+`Accept` 无法解析或排除全部支持格式时，网关在启动工作流前返回空响应体的 `406`。如果工作流已运行并生成调用方无法接受的格式，网关同样返回空响应体的 `406`，工作流已产生的副作用仍然存在。参与协商的响应带有 `Vary: Accept`。

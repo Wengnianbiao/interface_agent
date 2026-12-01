@@ -18,9 +18,10 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockPart;
-import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -37,20 +38,25 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class OpenApiControllerTest {
     private static final String PATH = "/hl-open-api/query-lis-apply";
+    private static final String MIXED_ACCEPT = "application/xml, text/xml, application/json, application/*+xml, application/*+json";
     private StartWorkflowRequest started;
     private int starts;
     private MockMvc mvc;
     private RuntimeException executionFailure;
+    private Object workflowOutput;
 
     @BeforeEach
     void setup() {
         started = null;
         starts = 0;
         executionFailure = null;
+        workflowOutput = Map.of("ok", true);
         mvc = mvc(OpenApiRequestReader.DEFAULT_MAX_BODY_BYTES);
     }
 
@@ -70,13 +76,100 @@ class OpenApiControllerTest {
                 }
                 WorkflowModel result = new WorkflowModel();
                 result.setStatus(WorkflowModel.Status.COMPLETED);
-                result.setOutput(Map.of("ok", true));
+                result.setOutput(workflowOutput);
                 return result;
             }
         }, new ObjectMapper());
         return MockMvcBuilders.standaloneSetup(new OpenApiController(service,
                 new OpenApiRequestReader(new ObjectMapper(), limit)))
                 .addFilters(filters).build();
+    }
+
+    @Test
+    void returnsJsonForGetAndMultipartWhenXmlComesFirstInAccept() throws Exception {
+        workflowOutput = Map.of("errcode", 0, "errmsg", "成功");
+        for (var request : List.of(get(PATH), multipart(PATH).part(textPart("id", "123"))
+                .contentType("multipart/form-data; boundary=mock-boundary"))) {
+            mvc.perform(request.header(HttpHeaders.ACCEPT, MIXED_ACCEPT))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.VARY, HttpHeaders.ACCEPT))
+                    .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                    .andExpect(content().json("{\"errcode\":0,\"errmsg\":\"成功\"}"));
+        }
+        assertEquals(2, starts);
+    }
+
+    @Test
+    void combinesAcceptHeaderLinesAndAllowsWildcardOrMissingAccept() throws Exception {
+        mvc.perform(get(PATH).header(HttpHeaders.ACCEPT, "application/xml", "application/json;q=0.2"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON));
+        mvc.perform(get(PATH).header(HttpHeaders.ACCEPT, "application/*"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON));
+        mvc.perform(get(PATH))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON));
+        assertEquals(3, starts);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"application/xml", "application/json;q=0, */*;q=1",
+            "*/*;q=1, application/json;q=0"})
+    void rejectsActualJsonOutputWhenAcceptExcludesIt(String accept) throws Exception {
+        mvc.perform(post(PATH).header(HttpHeaders.ACCEPT, accept))
+                .andExpect(status().isNotAcceptable())
+                .andExpect(header().string(HttpHeaders.VARY, HttpHeaders.ACCEPT))
+                .andExpect(header().doesNotExist(HttpHeaders.CONTENT_TYPE))
+                .andExpect(content().string(""));
+        assertEquals(1, starts);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json;q=invalid", "image/png", "application/*+json", "*/*;q=0"})
+    void rejectsInvalidOrUnusableAcceptBeforeStarting(String accept) throws Exception {
+        mvc.perform(post(PATH).header(HttpHeaders.ACCEPT, accept))
+                .andExpect(status().isNotAcceptable())
+                .andExpect(header().string(HttpHeaders.VARY, HttpHeaders.ACCEPT))
+                .andExpect(content().string(""));
+        assertEquals(0, starts);
+    }
+
+    static Stream<Arguments> rawResponses() {
+        String xml = "<response>成功</response>";
+        String xmlWithBom = "\uFEFF<?xml version=\"1.0\"?>" + xml;
+        return Stream.of(
+                Arguments.of("  [\"成功\"]\n", "  [\"成功\"]\n", "application/json", MediaType.APPLICATION_JSON),
+                Arguments.of(Map.of("response", xml), xml, "application/xml",
+                        new MediaType(MediaType.APPLICATION_XML, StandardCharsets.UTF_8)),
+                Arguments.of(xmlWithBom, xmlWithBom, "application/xml",
+                        new MediaType(MediaType.APPLICATION_XML, StandardCharsets.UTF_8)),
+                Arguments.of("成功", "成功", "text/plain;charset=\"utf-8\"",
+                        new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("rawResponses")
+    void returnsOriginalRawResponseWithMatchingType(Object output, String body, String accept, MediaType type)
+            throws Exception {
+        workflowOutput = output;
+        mvc.perform(get(PATH).header(HttpHeaders.ACCEPT, accept))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(type))
+                .andExpect(content().bytes(body.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void rendersWorkflowErrorsAsJsonUnderMixedAccept() throws Exception {
+        executionFailure = new IllegalStateException("simulated execution failure");
+        mvc.perform(get(PATH).header(HttpHeaders.ACCEPT, MIXED_ACCEPT))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(content().json("{\"message\":\"simulated execution failure\"}"));
+        mvc.perform(get(PATH).header(HttpHeaders.ACCEPT, "application/xml"))
+                .andExpect(status().isNotAcceptable())
+                .andExpect(content().string(""));
+        assertEquals(2, starts);
     }
 
     @ParameterizedTest
@@ -166,6 +259,19 @@ class OpenApiControllerTest {
         assertEquals(Map.of("barCode", "body"), started.getInput().get("body"));
         assertEquals(Map.of("barCode", "query", "tag", List.of("a", "b")), started.getInput().get("query"));
         assertEquals(List.of("first", "second"), ((Map<?, ?>) started.getInput().get("headers")).get("x-trace"));
+    }
+
+    @Test
+    void exposesServletRemoteAddressAsWorkflowClientIp() throws Exception {
+        mvc.perform(get(PATH)
+                        .header("X-Real-IP", "192.0.2.10")
+                        .header("X-Forwarded-For", "192.0.2.20")
+                        .with(request -> {
+                            request.setRemoteAddr("2001:db8::42");
+                            return request;
+                        }))
+                .andExpect(status().isOk());
+        assertEquals("2001:db8::42", started.getInput().get("clientIp"));
     }
 
     @Test
