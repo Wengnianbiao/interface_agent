@@ -9,6 +9,7 @@ import com.helianhealth.iflow.persistence.mysql.dao.MySqlExecutionDAO;
 import com.helianhealth.iflow.persistence.mysql.dao.MySqlIndexDAO;
 import com.helianhealth.iflow.persistence.mysql.dao.MySqlMetadataDAO;
 import com.helianhealth.iflow.persistence.mysql.dao.MySqlWorkflowScheduleDAO;
+import com.helianhealth.iflow.scheduler.dao.WorkflowScheduleDAO;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -23,6 +24,7 @@ public class MySqlRepositoryConfiguration {
 
     @Bean
     @ConditionalOnProperty(name = {"iflow.enabled", "iflow.scheduler.enabled"}, havingValue = "true", matchIfMissing = true)
+    @ConditionalOnMissingBean(WorkflowScheduleDAO.class)
     public MySqlWorkflowScheduleDAO mySqlWorkflowScheduleDAO(DataSource dataSource, ObjectMapper objectMapper) {
         return new MySqlWorkflowScheduleDAO(dataSource, objectMapper);
     }

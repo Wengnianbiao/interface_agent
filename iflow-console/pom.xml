@@ -39,6 +39,12 @@
 
         <dependency>
             <groupId>com.helianhealth</groupId>
+            <artifactId>iflow-scheduler</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.helianhealth</groupId>
             <artifactId>iflow-repository</artifactId>
             <version>${project.version}</version>
         </dependency>

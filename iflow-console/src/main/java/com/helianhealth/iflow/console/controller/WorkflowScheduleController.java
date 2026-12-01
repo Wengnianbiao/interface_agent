@@ -3,7 +3,7 @@ package com.helianhealth.iflow.console.controller;
 import com.helianhealth.iflow.common.base.ResultData;
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowSchedule;
 import com.helianhealth.iflow.console.config.RequestMappingConstants;
-import com.helianhealth.iflow.gateway.schedule.WorkflowScheduleService;
+import com.helianhealth.iflow.scheduler.WorkflowScheduleService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;

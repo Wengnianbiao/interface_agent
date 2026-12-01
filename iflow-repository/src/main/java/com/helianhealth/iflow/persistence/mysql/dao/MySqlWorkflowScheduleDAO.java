@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowSchedule;
 import com.helianhealth.iflow.common.domain.run.StartWorkflowRequest;
+import com.helianhealth.iflow.scheduler.dao.WorkflowScheduleDAO;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -17,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-public class MySqlWorkflowScheduleDAO extends MySqlBaseDAO {
+public class MySqlWorkflowScheduleDAO extends MySqlBaseDAO implements WorkflowScheduleDAO {
 
     private static final String SELECT_SCHEDULE =
             "SELECT name, display_name, cron_expression, zone_id, enabled, workflow_route, workflow_version, "
@@ -28,6 +29,7 @@ public class MySqlWorkflowScheduleDAO extends MySqlBaseDAO {
         super(objectMapper, dataSource);
     }
 
+    @Override
     public WorkflowSchedule create(WorkflowSchedule schedule) {
         String sql = """
                 INSERT INTO workflow_schedule
@@ -46,6 +48,7 @@ public class MySqlWorkflowScheduleDAO extends MySqlBaseDAO {
         });
     }
 
+    @Override
     public Optional<WorkflowSchedule> findByName(String name) {
         WorkflowSchedule schedule = queryWithTransaction(
                 SELECT_SCHEDULE + " WHERE name = ?",
@@ -53,17 +56,20 @@ public class MySqlWorkflowScheduleDAO extends MySqlBaseDAO {
         return Optional.ofNullable(schedule);
     }
 
+    @Override
     public List<WorkflowSchedule> findAll() {
         return queryWithTransaction(
                 SELECT_SCHEDULE + " ORDER BY name", q -> q.executeAndFetch(this::readSchedules));
     }
 
+    @Override
     public List<WorkflowSchedule> findDue(Instant now, int limit) {
         return queryWithTransaction(
                 SELECT_SCHEDULE + " WHERE enabled = TRUE AND next_run_at <= ? ORDER BY next_run_at, name LIMIT ?",
                 q -> q.addParameter(now.toEpochMilli()).addParameter(limit).executeAndFetch(this::readSchedules));
     }
 
+    @Override
     public Optional<WorkflowSchedule> update(WorkflowSchedule current, WorkflowSchedule replacement) {
         String sql = """
                 UPDATE workflow_schedule
@@ -89,11 +95,13 @@ public class MySqlWorkflowScheduleDAO extends MySqlBaseDAO {
         });
     }
 
+    @Override
     public void delete(String name) {
         executeWithTransaction(
                 "DELETE FROM workflow_schedule WHERE name = ?", q -> q.addParameter(name).executeUpdate());
     }
 
+    @Override
     public boolean advance(WorkflowSchedule current, Instant nextRunAt) {
         String sql = """
                 UPDATE workflow_schedule SET next_run_at = ?

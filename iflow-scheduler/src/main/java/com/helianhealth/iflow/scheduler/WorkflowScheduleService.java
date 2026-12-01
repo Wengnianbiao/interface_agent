@@ -1,11 +1,11 @@
-package com.helianhealth.iflow.gateway.schedule;
+package com.helianhealth.iflow.scheduler;
 
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowDef;
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowSchedule;
 import com.helianhealth.iflow.common.domain.run.StartWorkflowRequest;
 import com.helianhealth.iflow.core.service.MetadataService;
 import com.helianhealth.iflow.core.service.WorkflowExecutionService;
-import com.helianhealth.iflow.persistence.mysql.dao.MySqlWorkflowScheduleDAO;
+import com.helianhealth.iflow.scheduler.dao.WorkflowScheduleDAO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.support.CronExpression;
@@ -26,12 +26,12 @@ public class WorkflowScheduleService {
     private static final Logger LOGGER = LoggerFactory.getLogger(WorkflowScheduleService.class);
     private static final int PREVIEW_LIMIT = 5;
 
-    private final MySqlWorkflowScheduleDAO scheduleDAO;
+    private final WorkflowScheduleDAO scheduleDAO;
     private final MetadataService metadataService;
     private final WorkflowExecutionService workflowExecutionService;
 
     public WorkflowScheduleService(
-            MySqlWorkflowScheduleDAO scheduleDAO,
+            WorkflowScheduleDAO scheduleDAO,
             MetadataService metadataService,
             WorkflowExecutionService workflowExecutionService) {
         this.scheduleDAO = scheduleDAO;

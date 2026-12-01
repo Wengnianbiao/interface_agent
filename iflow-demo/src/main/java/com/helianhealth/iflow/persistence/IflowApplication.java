@@ -1,7 +1,7 @@
 package com.helianhealth.iflow.persistence;
 
 import com.helianhealth.iflow.core.config.IflowCoreConfiguration;
-import com.helianhealth.iflow.gateway.schedule.WorkflowScheduleConfiguration;
+import com.helianhealth.iflow.scheduler.WorkflowScheduleConfiguration;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Import;

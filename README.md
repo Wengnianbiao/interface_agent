@@ -17,6 +17,7 @@ iflow/
 ├── iflow-common              # 基础设施层（通用工具类、枚举、异常定义）
 ├── iflow-repository          # 数据访问层（厂商 DAO、领域模型）
 ├── iflow-core                # 工作流核心（执行器、Decider、系统任务抽象）
+├── iflow-scheduler           # 工作流定时计划和触发
 ├── iflow-gateway              # 入站网关（Open API / Jarvis / HL7 协议暴露与路由）
 ├── iflow-console             # 控制台服务层（后台管理接口）
 ├── iflow-ai                  # AI智能代理层（MCP接口、AI配置专家）
@@ -111,6 +112,7 @@ iflow-common (基础层)
     ↑
     ├── iflow-repository
     ├── iflow-core
+    ├── iflow-scheduler
     ├── iflow-gateway
     ├── iflow-console
     ├── iflow-ai
@@ -121,7 +123,7 @@ iflow-common (基础层)
 
 ### 核心特性
 
-- **模块化分层架构**：基础层（common）→ 数据层（repository）→ 核心层（core）→ 服务层（gateway、console、ai）→ 自动配置（starter）
+- **模块化分层架构**：基础层（common）→ 数据层（repository）→ 核心层（core）→ 服务层（scheduler、gateway、console、ai）→ 自动配置（starter）
 - **SPI动态扩展机制**：支持SPI动态注册扩展，可插拔调用客户端，支持 HTTP、WebService、JDBC 等协议，详见 [SPI 扩展接入与命名迁移](docs/spi-extensions.md)
 - **JDBC任务**：模块默认携带 MySQL、PostgreSQL、SQL Server、Oracle、openGauss、Kingbase 驱动，编辑器按厂商切换连接 URL 模板，详见 [JDBC 任务配置](docs/jdbc-task.md)
 - **配置化驱动**：工作流配置存储在数据库，支持动态修改无需重启，参数映射支持 SpEL 表达式

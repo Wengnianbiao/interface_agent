@@ -20,6 +20,12 @@
             <version>${project.version}</version>
         </dependency>
 
+        <dependency>
+            <groupId>com.helianhealth</groupId>
+            <artifactId>iflow-scheduler</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
         <!-- 工作流 / 任务执行态 REST API + iflow-ui 静态资源 -->
         <dependency>
             <groupId>com.helianhealth</groupId>

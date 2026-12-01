@@ -6,7 +6,7 @@
 
 ## 启用
 
-配置 `agent.repository.vendor=mysql` 时，定时调度默认启用。启动应用前，在 iFlow 数据库执行包含 `workflow_schedule` 的[表结构脚本](init_mysql/02_schema.sql)。需要关闭时设置 `iflow.scheduler.enabled=false`。
+定时调度在存在 `WorkflowScheduleDAO` Bean 时默认启用。配置 `agent.repository.vendor=mysql` 时，iFlow 提供默认的 MySQL 实现，启动应用前需执行包含 `workflow_schedule` 的[表结构脚本](init_mysql/02_schema.sql)。宿主也可提供自己的 `WorkflowScheduleDAO` Bean。需要关闭时设置 `iflow.scheduler.enabled=false`。
 
 在控制台侧栏打开「配置管理 → 定时计划」，可新建、编辑、启用、停用和删除计划，并查看下次触发时间。编辑时可以选用 Cron 模板，预览未来五次触发在计划时区和浏览器本地时区的时间。非 Web 宿主也可执行已保存的计划。
 
@@ -76,10 +76,10 @@ MySQL 的 `workflow_schedule` 以计划名称 `name` 为主键。表中还存放
 
 | 模块 | 职责 |
 | --- | --- |
-| `iflow-gateway` | 在独立的定时触发包中负责计划校验、Cron 计算和轮询，复用现有工作流启动服务。装配独立于 Servlet 网关 |
-| `iflow-repository` | MySQL 计划存储、到期查询和条件更新 |
+| `iflow-scheduler` | 计划校验、Cron 计算、轮询和计划仓储接口。通过引擎启动服务触发工作流 |
+| `iflow-repository` | 实现计划仓储接口，提供 MySQL 计划存储、到期查询和条件更新 |
 | `iflow-console` | 计划管理 API，复用同一个计划服务 |
-| `iflow-spring-boot-starter` / `iflow-demo` | 装配默认启用的 MySQL 定时触发功能 |
+| `iflow-spring-boot-starter` / `iflow-demo` | 装配仓储实现和定时调度，支持非 Web 宿主 |
 | `iflow-ui` | 定时计划列表和编辑页 |
 
 核心引擎继续负责解析工作流定义、创建实例和推进任务。计划与工作流实例分别遵循各自的重启语义，已启动实例沿用[工作流重启收尾规则](workflow-timeout.md#sweeper-的两个职责)。

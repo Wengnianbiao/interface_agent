@@ -36,6 +36,7 @@ iFlow 是基于 Spring Boot 的可插拔工作流引擎，设计参考 Conductor
 iflow-common              # 公共工具、枚举、异常、元数据 DTO
 iflow-repository          # 持久化 / DAO / 领域数据存储
 iflow-core                # Executor、Decider、同步系统任务抽象、锁
+iflow-scheduler           # 定时计划校验、触发和计划仓储接口
 iflow-*-task              # 可插拔系统任务（HTTP、JDBC、WebService、ParamMap、SPI）
 iflow-gateway             # 入站协议（Open API / Jarvis / HL7）
 iflow-console             # 管理 / 控制台 API
@@ -46,7 +47,7 @@ iflow-ui                  # React 控制台（Vite）；不属于 Maven 模块
 conductor-3.30.2/         # 上游 Conductor 参考实现（UI 与引擎模式）
 ```
 
-依赖关系概览：`common` → `repository` / `core` → 任务模块及服务 → `starter`。可选的 `iflow-demo` 负责组装运行时模块，不包含在默认 Maven reactor 中。
+依赖关系概览：`common` → `repository` / `core` → 任务模块及服务 → `starter`。定时计划仓储接口由 `iflow-scheduler` 定义，`iflow-repository` 提供实现。可选的 `iflow-demo` 负责组装运行时模块，不包含在默认 Maven reactor 中。
 
 ## 修改流程
 

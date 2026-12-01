@@ -26,12 +26,13 @@ import com.helianhealth.iflow.core.model.TaskModel;
 import com.helianhealth.iflow.core.model.WorkflowModel;
 import com.helianhealth.iflow.core.queue.ExecutionQueue;
 import com.helianhealth.iflow.gateway.rest.OpenApiController;
-import com.helianhealth.iflow.gateway.schedule.WorkflowScheduleRunner;
-import com.helianhealth.iflow.gateway.schedule.WorkflowScheduleService;
 import com.helianhealth.iflow.persistence.mysql.dao.MySqlExecutionDAO;
 import com.helianhealth.iflow.persistence.mysql.dao.MySqlIndexDAO;
 import com.helianhealth.iflow.persistence.mysql.dao.MySqlMetadataDAO;
 import com.helianhealth.iflow.persistence.mysql.dao.MySqlWorkflowScheduleDAO;
+import com.helianhealth.iflow.scheduler.WorkflowScheduleRunner;
+import com.helianhealth.iflow.scheduler.WorkflowScheduleService;
+import com.helianhealth.iflow.scheduler.dao.WorkflowScheduleDAO;
 import com.helianhealth.iflow.tasks.http.HttpTask;
 import com.helianhealth.iflow.tasks.http.providers.DefaultRestTemplateProvider;
 import com.helianhealth.iflow.tasks.http.providers.RestTemplateProvider;
@@ -226,8 +227,8 @@ class IflowAutoConfigurationTest {
     }
 
     @Test
-    void defaultSchedulerScansAfterApplicationReady() {
-        MySqlWorkflowScheduleDAO scheduleDAO = mock(MySqlWorkflowScheduleDAO.class);
+    void schedulerScansHostScheduleRepositoryAfterApplicationReady() {
+        WorkflowScheduleDAO scheduleDAO = mock(WorkflowScheduleDAO.class);
         CountDownLatch scanned = new CountDownLatch(1);
         when(scheduleDAO.findDue(any(Instant.class), anyInt())).thenAnswer(invocation -> {
             scanned.countDown();
@@ -235,10 +236,11 @@ class IflowAutoConfigurationTest {
         });
 
         runner
-                .withBean("observedScheduleDAO", MySqlWorkflowScheduleDAO.class, () -> scheduleDAO,
-                        definition -> definition.setPrimary(true))
+                .withBean(WorkflowScheduleDAO.class, () -> scheduleDAO)
                 .run(context -> {
-                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasNotFailed()
+                            .hasSingleBean(WorkflowScheduleDAO.class)
+                            .doesNotHaveBean(MySqlWorkflowScheduleDAO.class);
                     verifyNoInteractions(scheduleDAO);
                     ConfigurableApplicationContext applicationContext = context.getSourceApplicationContext();
                     applicationContext.publishEvent(new ApplicationReadyEvent(
@@ -249,7 +251,7 @@ class IflowAutoConfigurationTest {
     }
 
     @Test
-    void scheduleSwitchLeavesCustomRepositoryHostWithoutScheduler() {
+    void customRepositoryHostWithoutScheduleRepositoryHasNoScheduler() {
         runner.withPropertyValues("agent.repository.vendor=custom", "iflow.scheduler.enabled=true")
                 .withBean(MetadataDAO.class, () -> mock(MetadataDAO.class))
                 .withBean(ExecutionDAO.class, () -> mock(ExecutionDAO.class))
@@ -260,6 +262,20 @@ class IflowAutoConfigurationTest {
                         .doesNotHaveBean(WorkflowScheduleService.class)
                         .doesNotHaveBean(WorkflowScheduleRunner.class)
                         .doesNotHaveBean(WorkflowScheduleController.class));
+    }
+
+    @Test
+    void customRepositoryHostWithScheduleRepositoryHasScheduler() {
+        runner.withPropertyValues("agent.repository.vendor=custom", "iflow.scheduler.enabled=true")
+                .withBean(MetadataDAO.class, () -> mock(MetadataDAO.class))
+                .withBean(ExecutionDAO.class, () -> mock(ExecutionDAO.class))
+                .withBean(IndexDAO.class, () -> mock(IndexDAO.class))
+                .withBean(WorkflowScheduleDAO.class, () -> mock(WorkflowScheduleDAO.class))
+                .run(context -> assertThat(context).hasNotFailed()
+                        .doesNotHaveBean(MySqlWorkflowScheduleDAO.class)
+                        .hasSingleBean(WorkflowScheduleService.class)
+                        .hasSingleBean(WorkflowScheduleRunner.class)
+                        .hasSingleBean(WorkflowScheduleController.class));
     }
 
     @Test

@@ -3,7 +3,7 @@
     {
       "name": "iflow.scheduler.enabled",
       "type": "java.lang.Boolean",
-      "description": "Enable MySQL-backed workflow schedules.",
+      "description": "Enable workflow scheduling when a workflow schedule repository is available.",
       "defaultValue": true
     }
   ]

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowSchedule;
 import com.helianhealth.iflow.common.domain.run.StartWorkflowRequest;
 import com.helianhealth.iflow.console.config.ConsoleExceptionHandler;
-import com.helianhealth.iflow.gateway.schedule.WorkflowScheduleService;
+import com.helianhealth.iflow.scheduler.WorkflowScheduleService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;

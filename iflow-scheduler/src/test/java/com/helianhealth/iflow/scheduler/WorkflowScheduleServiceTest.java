@@ -1,10 +1,10 @@
-package com.helianhealth.iflow.gateway.schedule;
+package com.helianhealth.iflow.scheduler;
 
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowSchedule;
 import com.helianhealth.iflow.common.domain.run.StartWorkflowRequest;
 import com.helianhealth.iflow.core.service.MetadataService;
 import com.helianhealth.iflow.core.service.WorkflowExecutionService;
-import com.helianhealth.iflow.persistence.mysql.dao.MySqlWorkflowScheduleDAO;
+import com.helianhealth.iflow.scheduler.dao.WorkflowScheduleDAO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -41,7 +41,7 @@ class WorkflowScheduleServiceTest {
     private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
 
     @Mock
-    private MySqlWorkflowScheduleDAO scheduleDAO;
+    private WorkflowScheduleDAO scheduleDAO;
     @Mock
     private MetadataService metadataService;
     @Mock

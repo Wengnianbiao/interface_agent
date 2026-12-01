@@ -12,6 +12,7 @@
     <modules>
         <module>iflow-common</module>
         <module>iflow-core</module>
+        <module>iflow-scheduler</module>
         <module>iflow-repository</module>
         <module>iflow-console</module>
         <module>iflow-gateway</module>

@@ -1,7 +1,7 @@
-package com.helianhealth.iflow.gateway.schedule;
+package com.helianhealth.iflow.scheduler;
 
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowSchedule;
-import com.helianhealth.iflow.persistence.mysql.dao.MySqlWorkflowScheduleDAO;
+import com.helianhealth.iflow.scheduler.dao.WorkflowScheduleDAO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -21,7 +21,7 @@ public class WorkflowScheduleRunner implements DisposableBean {
     private static final int BATCH_SIZE = 100;
 
     private final ApplicationContext applicationContext;
-    private final MySqlWorkflowScheduleDAO scheduleDAO;
+    private final WorkflowScheduleDAO scheduleDAO;
     private final WorkflowScheduleService scheduleService;
     private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(task -> {
         Thread thread = new Thread(task, "iflow-workflow-scheduler");
@@ -32,7 +32,7 @@ public class WorkflowScheduleRunner implements DisposableBean {
 
     public WorkflowScheduleRunner(
             ApplicationContext applicationContext,
-            MySqlWorkflowScheduleDAO scheduleDAO,
+            WorkflowScheduleDAO scheduleDAO,
             WorkflowScheduleService scheduleService) {
         this.applicationContext = applicationContext;
         this.scheduleDAO = scheduleDAO;

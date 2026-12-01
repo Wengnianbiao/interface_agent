@@ -26,7 +26,12 @@
             <version>${project.version}</version>
         </dependency>
 
-        <!-- Conductor-style DataSource/Hikari pool; DAOs still use plain JDBC. -->
+        <dependency>
+            <groupId>com.helianhealth</groupId>
+            <artifactId>iflow-scheduler</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jdbc</artifactId>
