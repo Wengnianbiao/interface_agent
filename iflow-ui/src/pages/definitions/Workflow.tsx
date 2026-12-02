@@ -313,8 +313,6 @@ export default function WorkflowDefinitions() {
             defaultPageSize: DEFAULT_PAGE_SIZE_OPTIONS[0],
             pageSizeOptions: DEFAULT_PAGE_SIZE_OPTIONS,
             showSizeChanger: true,
-            showTotal: (total, range) =>
-              total ? `${range[0]}-${range[1]} / ${total}` : '0-0 / 0',
             onChange: (page) => handlePageChange(page),
           }}
         />

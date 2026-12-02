@@ -45,7 +45,6 @@ export function RunWorkflowHistoryTable({
 
   const rows = history.data?.rows ?? []
   const total = history.data?.total ?? 0
-  const visiblePage = Math.min(page, Math.max(1, Math.ceil(total / pageSize) || 1))
 
   const columns = useMemo<DataTableColumn<WorkflowExecutionSummary>[]>(() => [
     {
@@ -143,12 +142,11 @@ export function RunWorkflowHistoryTable({
         ),
       }}
       pagination={workflowRoute && history.data ? {
-        current: visiblePage,
+        current: page,
         pageSize,
         total,
         pageSizeOptions: DEFAULT_PAGE_SIZE_OPTIONS,
         showSizeChanger: true,
-        showTotal: (count, range) => count ? `${range[0]}-${range[1]} / ${count}` : '0-0 / 0',
         onChange: (nextPage, nextPageSize) => setPageState({ route: workflowRoute, page: nextPage, pageSize: nextPageSize }),
       } : false}
     />

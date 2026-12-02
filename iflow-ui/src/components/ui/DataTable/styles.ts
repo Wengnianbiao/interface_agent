@@ -54,4 +54,53 @@ export const dataTableStyles = {
     gap: 1,
     ml: 'auto',
   },
+  pagination: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    flexWrap: 'wrap',
+    columnGap: 2,
+    rowGap: 1,
+    minHeight: 52,
+    px: 2,
+    py: 1,
+    color: 'text.secondary',
+    typography: 'body2',
+  },
+  paginationGroup: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 0.75,
+    whiteSpace: 'nowrap',
+  },
+  paginationPages: {
+    '& .MuiPagination-ul': {
+      justifyContent: 'flex-end',
+      rowGap: 0.5,
+    },
+    '& .MuiPaginationItem-root.Mui-selected, & .MuiPaginationItem-root.Mui-selected:hover': {
+      bgcolor: 'var(--iflow-color-primary-soft)',
+      color: 'primary.main',
+      fontWeight: 600,
+    },
+    '& .MuiPaginationItem-root.Mui-focusVisible': {
+      outline: '2px solid currentColor',
+      outlineOffset: -2,
+    },
+  },
+  pageSizeSelect: {
+    height: 30,
+    fontSize: 'inherit',
+  },
+  pageInput: {
+    width: 60,
+    height: 30,
+    fontSize: 'inherit',
+    '& input': {
+      px: 0.75,
+      textAlign: 'center',
+      appearance: 'textfield',
+      '&::-webkit-inner-spin-button, &::-webkit-outer-spin-button': { appearance: 'none' },
+    },
+  },
 } satisfies Record<string, SxProps<Theme>>

@@ -67,7 +67,6 @@ export function Schedules() {
     && [schedule.displayName, schedule.name, schedule.startWorkflowRequest.route, schedule.cronExpression]
       .some((value) => value.toLowerCase().includes(query))
   ))
-  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize)))
 
   const columns: DataTableColumn<WorkflowSchedule>[] = [
     {
@@ -169,7 +168,7 @@ export function Schedules() {
             toolbar={<strong>{rows.length} 条结果</strong>}
             customActions={refresh}
             pagination={{
-              current: currentPage, pageSize, showSizeChanger: true,
+              current: page, pageSize, showSizeChanger: true,
               onChange: (nextPage, nextSize) => { setPage(nextPage); setPageSize(nextSize) },
             }}
             locale={{ emptyText: data?.length ? '没有匹配的定时计划' : '暂无定时计划' }}

@@ -1,13 +1,16 @@
 import {
   Box,
   LinearProgress,
+  MenuItem,
+  OutlinedInput,
+  Pagination,
   Paper,
+  Select,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
 } from '@mui/material'
 import {
@@ -43,7 +46,6 @@ export type DataTablePagination = false | {
   total?: number
   pageSizeOptions?: readonly number[]
   showSizeChanger?: boolean
-  showTotal?: (total: number, range: [number, number]) => ReactNode
   onChange?: (page: number, pageSize: number) => void
 }
 
@@ -118,17 +120,32 @@ export function DataTable<RecordType extends object>({
     ? DEFAULT_PAGE_SIZE_OPTIONS[0]
     : (pagination.pageSize ?? pagination.defaultPageSize ?? DEFAULT_PAGE_SIZE_OPTIONS[0])
   const [pageSize, setPageSize] = useState(configuredPageSize)
+  const [pageInput, setPageInput] = useState<string>()
 
   useEffect(() => setPageSize(configuredPageSize), [configuredPageSize])
 
-  const currentPage = pagination === false ? 1 : (pagination.current ?? 1)
-  const serverPaginated = pagination !== false && pagination.total != null
+  const serverTotal = pagination === false ? undefined : pagination.total
+  const pageCount = Math.ceil((serverTotal ?? dataSource.length) / pageSize)
+  const requestedPage = pagination === false ? 1 : (pagination.current ?? 1)
+  const currentPage = Math.min(Math.max(1, Math.trunc(requestedPage)), Math.max(1, pageCount))
+  const pageSizeOptions = pagination === false || pagination.showSizeChanger === false
+    ? []
+    : (pagination.pageSizeOptions ?? DEFAULT_PAGE_SIZE_OPTIONS)
+
+  useEffect(() => setPageInput(undefined), [currentPage, pageCount])
+
   const visibleRows = useMemo(() => {
-    if (pagination === false || serverPaginated) return dataSource
+    if (pagination === false || serverTotal != null) return dataSource
     const start = (currentPage - 1) * pageSize
     return dataSource.slice(start, start + pageSize)
-  }, [currentPage, dataSource, pageSize, pagination, serverPaginated])
-  const total = pagination === false ? dataSource.length : (pagination.total ?? dataSource.length)
+  }, [currentPage, dataSource, pageSize, pagination, serverTotal])
+
+  function changePage(nextPage: number) {
+    setPageInput(undefined)
+    if (pagination !== false && nextPage !== requestedPage) {
+      pagination.onChange?.(nextPage, pageSize)
+    }
+  }
 
   return (
     <Paper
@@ -245,27 +262,73 @@ export function DataTable<RecordType extends object>({
         </Table>
       </TableContainer>
       {pagination !== false ? (
-        <TablePagination
-          component="div"
-          count={total}
-          page={Math.max(0, currentPage - 1)}
-          rowsPerPage={pageSize}
-          rowsPerPageOptions={pagination.showSizeChanger === false
-            ? []
-            : [...(pagination.pageSizeOptions ?? DEFAULT_PAGE_SIZE_OPTIONS)]}
-          labelRowsPerPage="每页行数"
-          labelDisplayedRows={({ from, to, count }) => (
-            pagination.showTotal?.(count, [from, to]) ?? `${from}-${to} / ${count}`
-          )}
-          onPageChange={(_event, nextPage) => {
-            pagination.onChange?.(nextPage + 1, pageSize)
-          }}
-          onRowsPerPageChange={(event) => {
-            const nextPageSize = Number(event.target.value)
-            setPageSize(nextPageSize)
-            pagination.onChange?.(1, nextPageSize)
-          }}
-        />
+        <Box sx={dataTableStyles.pagination}>
+          {pageSizeOptions.length > 1 ? (
+            <Box sx={dataTableStyles.paginationGroup}>
+              每页行数
+              <Select
+                size="small"
+                value={pageSize}
+                inputProps={{ 'aria-label': '每页行数' }}
+                sx={dataTableStyles.pageSizeSelect}
+                onChange={(event) => {
+                  const nextPageSize = Number(event.target.value)
+                  setPageInput(undefined)
+                  setPageSize(nextPageSize)
+                  pagination.onChange?.(1, nextPageSize)
+                }}
+              >
+                {pageSizeOptions.map((option) => (
+                  <MenuItem key={option} value={option}>{option}</MenuItem>
+                ))}
+              </Select>
+            </Box>
+          ) : null}
+          <Pagination
+            aria-label="表格分页"
+            count={pageCount}
+            page={currentPage}
+            size="small"
+            shape="rounded"
+            getItemAriaLabel={(type, page) => {
+              if (type === 'previous') return '上一页'
+              if (type === 'next') return '下一页'
+              return type === 'page' ? `第 ${page} 页` : ''
+            }}
+            sx={dataTableStyles.paginationPages}
+            onChange={(_event, nextPage) => changePage(nextPage)}
+          />
+          <Box
+            component="form"
+            sx={dataTableStyles.paginationGroup}
+            onSubmit={(event) => {
+              event.preventDefault()
+              changePage(Number(pageInput ?? currentPage))
+            }}
+          >
+            前往
+            <OutlinedInput
+              size="small"
+              type="number"
+              required
+              disabled={pageCount < 2}
+              value={pageCount === 0 ? '' : (pageInput ?? String(currentPage))}
+              inputProps={{
+                min: 1,
+                max: pageCount,
+                inputMode: 'numeric',
+                enterKeyHint: 'go',
+                'aria-label': '跳转页码',
+                title: '输入页码后按回车跳转',
+              }}
+              sx={dataTableStyles.pageInput}
+              onChange={(event) => setPageInput(event.target.value)}
+              onFocus={(event) => event.target.select()}
+              onBlur={() => setPageInput(undefined)}
+            />
+            页
+          </Box>
+        </Box>
       ) : null}
     </Paper>
   )

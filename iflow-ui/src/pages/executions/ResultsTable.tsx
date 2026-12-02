@@ -107,7 +107,6 @@ export default function ResultsTable({
 }: ResultsTableProps) {
   const resultObj = mode === 'task' ? taskResultObj : workflowResultObj
   const total = resultObj?.total ?? 0
-  const visiblePage = Math.min(page, Math.max(1, Math.ceil(total / rowsPerPage)))
 
   function renderTable<T extends object>(rows: T[], columns: DataTableColumn<T>[], rowKey: keyof T) {
     return (
@@ -145,12 +144,11 @@ export default function ResultsTable({
           ),
         }}
         pagination={resultObj ? {
-          current: visiblePage,
+          current: page,
           pageSize: rowsPerPage,
           total,
           pageSizeOptions: DEFAULT_PAGE_SIZE_OPTIONS,
           showSizeChanger: true,
-          showTotal: (count, range) => count ? `${range[0]}-${range[1]} / ${count}` : '0-0 / 0',
           onChange: onPageChange,
         } : false}
       />
