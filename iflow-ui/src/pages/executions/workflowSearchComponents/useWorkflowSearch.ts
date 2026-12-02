@@ -85,7 +85,7 @@ export function useWorkflowSearch() {
   }
 
   const changeMode = (mode: ExecutionSearchMode) => {
-    commitSearch({ ...applied, mode, filters: normalizeSearchFilters(applied.filters, mode), page: 1 })
+    commitSearch({ ...applied, mode, asyncOnly: mode === 'task', filters: normalizeSearchFilters(applied.filters, mode), page: 1 })
   }
 
   const changeTaskScope = (asyncOnly: boolean) => {

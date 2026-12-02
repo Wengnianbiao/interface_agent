@@ -146,11 +146,13 @@ test('task statuses are validated per view and common filters survive switching 
   }
 })
 
-test('task scope defaults to all tasks and reset preserves the selected view and scope', () => {
-  const state = readSearchState(new URLSearchParams('view=task&asyncOnly=true&correlationId=order&page=3'), PAGE_SIZES)
+test('task scope defaults to external calls and reset preserves an explicit all-task selection', () => {
+  const state = readSearchState(new URLSearchParams('view=task&asyncOnly=false&correlationId=order&page=3'), PAGE_SIZES)
   const reset = { ...state, filters: emptySearchFilters(), page: 1 }
   const restored = readSearchState(writeSearchState(new URLSearchParams(), reset), PAGE_SIZES)
   assert.deepEqual(restored, reset)
-  assert.equal(readSearchState(new URLSearchParams('view=task'), PAGE_SIZES).asyncOnly, false)
+  assert.equal(buildTaskSearchParams(restored).asyncOnly, false)
+  const defaultState = readSearchState(new URLSearchParams('view=task'), PAGE_SIZES)
+  assert.equal(buildTaskSearchParams(defaultState).asyncOnly, true)
   assert.equal(readSearchState(new URLSearchParams('view=unknown&asyncOnly=invalid'), PAGE_SIZES).mode, 'workflow')
 })

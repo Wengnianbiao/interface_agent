@@ -48,8 +48,8 @@ export default function BasicSearch() {
           {search.mode === 'task' && (
             <ToggleButtonGroup exclusive size="small" value={search.asyncOnly ? 'async' : 'all'} aria-label="任务范围"
               onChange={(_event, value: string | null) => value && search.changeTaskScope(value === 'async')}>
-              <ToggleButton value="all">全部任务</ToggleButton>
               <ToggleButton value="async">外部调用</ToggleButton>
+              <ToggleButton value="all">全部任务</ToggleButton>
             </ToggleButtonGroup>
           )}
         </Box>
@@ -112,7 +112,6 @@ export default function BasicSearch() {
               size="small"
               slotProps={{ inputLabel: { shrink: true } }}
               value={filters.keyword}
-              helperText={search.mode === 'task' ? '沿用所属工作流的关键字' : undefined}
               onChange={(event) => setFilters({ ...filters, keyword: event.target.value })}
             />
             <TextField
@@ -165,6 +164,7 @@ export default function BasicSearch() {
         </Box>
       </Paper>
       <ResultsTable
+        key={search.mode}
         mode={search.mode}
         resultObj={search.resultObj}
         taskResultObj={search.taskResultObj}

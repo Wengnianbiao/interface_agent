@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { Alert, Box, Button, Chip, Link, Typography } from '@mui/material'
 import { ArrowClockwiseIcon } from '@phosphor-icons/react'
 import { Link as RouterLink } from 'react-router-dom'
 import { DataTable, DEFAULT_PAGE_SIZE_OPTIONS, type DataTableColumn } from '@/components/ui/DataTable'
 import type { PageResult, TaskExecutionSummary, WorkflowExecutionSummary } from '@/types/workflowExecution'
 import type { ExecutionSearchMode } from './searchState'
+import { TaskExecutionDrawer } from './TaskExecutionDrawer'
 import { formatExecutionDuration, formatExecutionTime } from './formatters'
 import executionsStyles from './executionsStyles'
 import WorkflowStatusBadge from './WorkflowStatusBadge'
@@ -42,19 +44,6 @@ const executionFields: DataTableColumn<WorkflowExecutionSummary>[] = [
 ]
 
 const taskExecutionFields: DataTableColumn<TaskExecutionSummary>[] = [
-  {
-    title: '任务名称', key: 'taskName', dataIndex: 'taskName', width: 170,
-    render: (_value, task) => (
-      <Box>
-        <Link component={RouterLink}
-          to={`/executions/${encodeURIComponent(task.workflowId)}?${new URLSearchParams({ taskId: task.taskId, tab: 'tasks' })}`}
-          sx={executionsStyles.link} underline="hover">
-          {task.taskName || task.referenceTaskName}
-        </Link>
-        <Typography variant="caption" color="text.secondary" display="block">{task.referenceTaskName}</Typography>
-      </Box>
-    ),
-  },
   {
     title: '所属工作流', key: 'workflowName', dataIndex: 'workflowName', width: 150,
     render: (_value, task) => (
@@ -105,6 +94,7 @@ export default function ResultsTable({
   mode, resultObj: workflowResultObj, taskResultObj, error, busy, page, rowsPerPage, onPageChange,
   refetchExecution, filterOn, handleReset,
 }: ResultsTableProps) {
+  const [selectedTask, setSelectedTask] = useState<TaskExecutionSummary | null>(null)
   const resultObj = mode === 'task' ? taskResultObj : workflowResultObj
   const total = resultObj?.total ?? 0
 
@@ -155,7 +145,25 @@ export default function ResultsTable({
     )
   }
 
-  return mode === 'task'
-    ? renderTable(taskResultObj?.rows ?? [], taskExecutionFields, 'taskId')
-    : renderTable(workflowResultObj?.rows ?? [], executionFields, 'workflowId')
+  if (mode === 'workflow') return renderTable(workflowResultObj?.rows ?? [], executionFields, 'workflowId')
+
+  const taskColumns: DataTableColumn<TaskExecutionSummary>[] = [
+    {
+      title: '任务名称', key: 'taskName', dataIndex: 'taskName', width: 170,
+      render: (_value, task) => (
+        <Link component="button" type="button" aria-haspopup="dialog"
+          onClick={() => setSelectedTask(task)} sx={{ ...executionsStyles.link, textAlign: 'left' }} underline="hover">
+          {task.taskName || '未命名任务'}
+        </Link>
+      ),
+    },
+    ...taskExecutionFields,
+  ]
+
+  return (
+    <>
+      {renderTable(taskResultObj?.rows ?? [], taskColumns, 'taskId')}
+      {selectedTask ? <TaskExecutionDrawer task={selectedTask} onClose={() => setSelectedTask(null)} /> : null}
+    </>
+  )
 }

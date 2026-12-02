@@ -74,7 +74,7 @@ export function readSearchState(params: URLSearchParams, pageSizeOptions: readon
   const requestedSize = positiveInteger(params.get('rowsPerPage'), pageSizeOptions[0])
   return {
     mode,
-    asyncOnly: params.get('asyncOnly') === 'true',
+    asyncOnly: mode === 'task' && params.get('asyncOnly') !== 'false',
     filters: normalizeSearchFilters({
       workflowRoutes: params.getAll('workflowRoute'),
       keyword: params.get('correlationId') ?? '',
@@ -92,8 +92,10 @@ export function writeSearchState(current: URLSearchParams, state: WorkflowSearch
   for (const key of ['view', 'asyncOnly', 'workflowRoute', 'correlationId', 'status', 'startFrom', 'startTo', 'page', 'rowsPerPage']) {
     next.delete(key)
   }
-  if (state.mode === 'task') next.set('view', 'task')
-  if (state.asyncOnly) next.set('asyncOnly', 'true')
+  if (state.mode === 'task') {
+    next.set('view', 'task')
+    next.set('asyncOnly', String(state.asyncOnly))
+  }
   const filters = normalizeSearchFilters(state.filters, state.mode)
   for (const name of filters.workflowRoutes) next.append('workflowRoute', name)
   if (filters.keyword) next.set('correlationId', filters.keyword)

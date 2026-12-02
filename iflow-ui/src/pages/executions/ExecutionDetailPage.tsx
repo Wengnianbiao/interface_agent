@@ -10,35 +10,38 @@ import {
 import { MenuItem, Select } from '@mui/material'
 import { Helmet } from 'react-helmet'
 import {
-  ArrowsOutIcon,
   ArrowClockwiseIcon,
-  CheckIcon,
   CopyIcon,
   EyeIcon,
   GridFourIcon,
   ListIcon,
-  MinusSquareIcon,
   PlayCircleIcon,
-  PlusSquareIcon,
   StopCircleIcon,
-  XIcon,
 } from '@phosphor-icons/react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { getWorkflowExecution, terminateWorkflow } from '@/api/workflowExecution'
 import { ConductorFlowCanvas } from '@/components/flow/ConductorFlowCanvas'
 import { useMessageContext } from '@/components/providers/messageContext'
-import { JsonViewer, serializeJson } from '@/components/ui/JsonViewer'
-import { isXml } from '@/components/ui/jsonViewerContent'
-import type { OnMount } from '@monaco-editor/react'
 import type { WorkflowTask } from '@/types/workflow'
 import type { TaskExecution, WorkflowExecution } from '@/types/workflowExecution'
 import { formatDuration, formatTime, statusText } from './ExecutionExplorerPage'
+import {
+  EmptyPane,
+  JsonCard,
+  KeyValueTable,
+  StatusBadge,
+  TaskRuntimeContent,
+  TaskRuntimeHeader,
+  statusTone,
+  taskDuration,
+  useCopyExecutionText,
+  type KeyValueRow,
+  type TaskTab,
+} from './ExecutionDetailPanels'
 import { indexTaskExecutions } from './taskExecutionIndex'
-import { focusedTaskData } from './taskInputOutput'
 import styles from './ExecutionDetailPage.module.css'
 
 type MainTab = 'diagram' | 'tasks' | 'timeline' | 'summary' | 'io' | 'json'
-type TaskTab = 'summary' | 'input' | 'output' | 'json'
 type JsonLayout = 'grid' | 'list'
 
 const MAIN_TABS: Array<[MainTab, string]> = [
@@ -50,13 +53,6 @@ const MAIN_TABS: Array<[MainTab, string]> = [
   ['json', '运行时JSON'],
 ]
 
-const TASK_TABS: Array<[TaskTab, string]> = [
-  ['summary', '摘要'],
-  ['input', '输入'],
-  ['output', '输出'],
-  ['json', '运行时JSON'],
-]
-
 const TERMINAL_WORKFLOW_STATUSES = new Set(['COMPLETED', 'FAILED', 'TIMED_OUT', 'TERMINATED', 'INTERRUPTED'])
 
 export function ExecutionDetailPage() {
@@ -64,6 +60,7 @@ export function ExecutionDetailPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { setMessage } = useMessageContext()
+  const copyText = useCopyExecutionText()
   const [execution, setExecution] = useState<WorkflowExecution | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -220,23 +217,6 @@ export function ExecutionDetailPage() {
     if (!failedTask) return
     changeMainTab('diagram')
     selectTaskExecution(failedTask)
-  }
-
-  const copyText = async (value: string, label: string) => {
-    const notify = (ok: boolean) => {
-      setMessage({ severity: ok ? 'success' : 'error', text: ok ? `${label}已复制` : `无法复制${label}` })
-      return ok
-    }
-    // Clipboard API 只在 HTTPS / localhost 可用。局域网 HTTP 要在这次点击里同步走 execCommand。
-    if (!window.isSecureContext || !navigator.clipboard?.writeText) {
-      return notify(copyWithExecCommand(value))
-    }
-    try {
-      await navigator.clipboard.writeText(value)
-      return notify(true)
-    } catch {
-      return notify(copyWithExecCommand(value))
-    }
   }
 
   const terminate = async () => {
@@ -430,87 +410,52 @@ export function ExecutionDetailPage() {
               }}
             />
             <aside className={styles.taskPanel}>
-              <header className={styles.taskHeader}>
-                <button type="button" className={styles.closeTaskPanel} aria-label="关闭任务详情" onClick={() => selectTaskByRef()}>
-                  <XIcon size={20} />
-                </button>
-                <div className={styles.taskHeaderContent}>
-                  <div className={styles.taskTitleLine}>
-                    <h2 title={selectedDefinition?.name || selectedRuntime?.taskDefName || activeTaskRef}>
-                      {selectedDefinition?.name || selectedRuntime?.taskDefName || activeTaskRef}
-                    </h2>
-                    <StatusBadge status={selectedRuntime?.status || 'NOT_SCHEDULED'} />
-                  </div>
-                  {!selectedRuntime ? <span className={styles.notScheduled}>该任务尚未调度</span> : null}
-
-                  {taskAttempts.length > 1 || selectedIteration != null ? (
-                    <div className={styles.attemptSelector}>
-                      <span id="task-attempt-label">{selectedIteration != null ? '循环轮次' : '执行尝试'}</span>
-                      <Select
-                        labelId="task-attempt-label"
-                        className={styles.attemptControl}
-                        size="small"
-                        value={selectedRuntime?.taskId ?? ''}
-                        renderValue={() => selectedRuntime ? taskAttemptLabel(selectedRuntime, selectedIteration) : null}
-                        onChange={(event) => setSelectedTaskId(event.target.value)}
-                        MenuProps={{
-                          elevation: 3,
-                          anchorOrigin: { vertical: 'bottom', horizontal: 'left' },
-                          transformOrigin: { vertical: 'top', horizontal: 'left' },
-                          slotProps: {
-                            paper: { sx: { maxHeight: 'min(280px, calc(100% - 32px))' } },
-                            list: { dense: true },
-                          },
-                        }}
-                      >
-                        {taskAttempts.map((task) => (
-                          <MenuItem key={task.taskId} value={task.taskId}>
-                            <span className={styles.attemptOption}>
-                              <span className={styles.attemptOptionLabel}>{taskAttemptLabel(task, iterationByTaskId.get(task.taskId))}</span>
-                              <StatusBadge status={task.status} />
-                            </span>
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </div>
-                  ) : null}
-                </div>
-              </header>
-
-              <nav className={`${styles.contextTabs} ${styles.taskTabs}`} aria-label="任务详情">
-                {TASK_TABS.map(([id, label]) => {
-                  const disabled = !selectedRuntime && id !== 'summary'
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      disabled={disabled}
-                      className={taskTab === id ? styles.activeTab : ''}
-                      onClick={() => setTaskTab(id)}
+              <TaskRuntimeHeader
+                title={selectedDefinition?.name || selectedRuntime?.taskDefName || activeTaskRef}
+                status={selectedRuntime?.status}
+                onClose={() => selectTaskByRef()}
+              >
+                {taskAttempts.length > 1 || selectedIteration != null ? (
+                  <div className={styles.attemptSelector}>
+                    <span id="task-attempt-label">{selectedIteration != null ? '循环轮次' : '执行尝试'}</span>
+                    <Select
+                      labelId="task-attempt-label"
+                      className={styles.attemptControl}
+                      size="small"
+                      value={selectedRuntime?.taskId ?? ''}
+                      renderValue={() => selectedRuntime ? taskAttemptLabel(selectedRuntime, selectedIteration) : null}
+                      onChange={(event) => setSelectedTaskId(event.target.value)}
+                      MenuProps={{
+                        elevation: 3,
+                        anchorOrigin: { vertical: 'bottom', horizontal: 'left' },
+                        transformOrigin: { vertical: 'top', horizontal: 'left' },
+                        slotProps: {
+                          paper: { sx: { maxHeight: 'min(280px, calc(100% - 32px))' } },
+                          list: { dense: true },
+                        },
+                      }}
                     >
-                      {label}
-                    </button>
-                  )
-                })}
-              </nav>
-
-              <div className={styles.taskBody}>
-                {taskTab === 'summary' ? (
-                  <KeyValueTable rows={taskSummaryRows(selectedRuntime, selectedDefinition, activeTaskRef, selectedIteration)} compact />
+                      {taskAttempts.map((task) => (
+                        <MenuItem key={task.taskId} value={task.taskId}>
+                          <span className={styles.attemptOption}>
+                            <span className={styles.attemptOptionLabel}>{taskAttemptLabel(task, iterationByTaskId.get(task.taskId))}</span>
+                            <StatusBadge status={task.status} />
+                          </span>
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </div>
                 ) : null}
-                {taskTab === 'input' || taskTab === 'output' ? (
-                  <JsonCard
-                    key={`${selectedRuntime?.taskId}-${taskTab}`}
-                    title={taskTab === 'input' ? '任务输入' : '任务输出'}
-                    value={taskTab === 'input' ? selectedRuntime?.inputData : selectedRuntime?.outputData}
-                    taskType={selectedRuntime?.taskType || selectedDefinition?.type}
-                    taskDirection={taskTab}
-                    onCopy={copyText}
-                    compact
-                  />
-                ) : null}
-                {taskTab === 'json' ? <JsonCard title="任务运行时JSON" value={selectedRuntime} onCopy={copyText} compact /> : null}
-              </div>
+              </TaskRuntimeHeader>
+              <TaskRuntimeContent
+                runtime={selectedRuntime}
+                definition={selectedDefinition}
+                taskRef={activeTaskRef}
+                iteration={selectedIteration}
+                tab={taskTab}
+                onTabChange={setTaskTab}
+                onCopy={copyText}
+              />
             </aside>
           </>
         ) : null}
@@ -694,101 +639,6 @@ function JsonPairView({
   )
 }
 
-function JsonCard({
-  title,
-  value,
-  onCopy,
-  onToggleFullScreen,
-  fullScreen = false,
-  compact = false,
-  taskType,
-  taskDirection,
-}: {
-  title: string
-  value: unknown
-  onCopy: (value: string, label: string) => Promise<boolean>
-  onToggleFullScreen?: () => void
-  fullScreen?: boolean
-  compact?: boolean
-  taskType?: string
-  taskDirection?: 'input' | 'output'
-}) {
-  const [showFull, setShowFull] = useState(false)
-  const focused = taskDirection != null && !showFull
-  const displayed = focused ? focusedTaskData(taskType || '', taskDirection, value) ?? null : value
-  const missingSql = focused && taskType === 'JDBC' && taskDirection === 'input' && displayed == null
-  const language = focused && taskType === 'JDBC' && taskDirection === 'input' ? 'sql'
-    : !showFull && isXml(displayed) ? 'xml'
-    : focused && typeof displayed === 'string' ? 'plaintext' : 'json'
-  const content = language === 'json' ? serializeJson(displayed) : String(displayed ?? '')
-  const editorRef = useRef<Parameters<OnMount>[0] | null>(null)
-  const [editorReady, setEditorReady] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const copy = async () => {
-    const ok = await onCopy(content, title)
-    if (!ok) return
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 1500)
-  }
-  return (
-    <section className={`${styles.jsonCard} ${compact ? styles.compactJsonCard : ''}`}>
-      <header>
-        <h3>{title}</h3>
-        <div>
-          {taskDirection ? (
-            <label className={styles.autoRefresh}>
-              <input type="checkbox" role="switch" aria-label={`${title}显示全量`} checked={showFull}
-                onChange={(event) => setShowFull(event.target.checked)} />
-              <span />显示全量
-            </label>
-          ) : null}
-          <button type="button" aria-label={`折叠全部${title}`} title="折叠全部" disabled={!editorReady} onClick={() => editorRef.current?.trigger('toolbar', 'editor.foldAll', undefined)}>
-            <MinusSquareIcon size={16} />
-          </button>
-          <button type="button" aria-label={`展开全部${title}`} title="展开全部" disabled={!editorReady} onClick={() => editorRef.current?.trigger('toolbar', 'editor.unfoldAll', undefined)}>
-            <PlusSquareIcon size={16} />
-          </button>
-          <button type="button" aria-label={`复制${title}`} title={`复制${title}`} disabled={missingSql} onClick={() => void copy()}>
-            {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
-          </button>
-          {onToggleFullScreen ? (
-            <button type="button" aria-label={fullScreen ? '退出全屏' : '全屏显示'} title={fullScreen ? '退出全屏' : '全屏显示'} onClick={onToggleFullScreen}>
-              {fullScreen ? <XIcon size={16} /> : <ArrowsOutIcon size={16} />}
-            </button>
-          ) : null}
-        </div>
-      </header>
-      {missingSql ? <EmptyPane text="该次执行未记录实际 SQL，可切换查看全量数据" compact /> : (
-        <JsonViewer key={`${title}-${showFull}-${language}`} content={content} language={language} ariaLabel={`${title} ${language.toUpperCase()}`} onMount={(editor) => {
-          editorRef.current = editor
-          setEditorReady(true)
-          editor.onDidDispose(() => {
-            if (editorRef.current === editor) {
-              editorRef.current = null
-              setEditorReady(false)
-            }
-          })
-        }} />
-      )}
-    </section>
-  )
-}
-
-function KeyValueTable({ rows, compact = false }: { rows: KeyValueRow[]; compact?: boolean }) {
-  return (
-    <dl className={`${styles.keyValueTable} ${compact ? styles.compactKeyValue : ''}`}>
-      {rows.map((row, index) => (
-        <div key={`${row.label}-${index}`}>
-          <dt>{row.label}</dt>
-          <dd className={row.monospace ? styles.monospace : ''}>{row.value ?? '-'}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-type KeyValueRow = { label: string; value: ReactNode; monospace?: boolean }
-
 function workflowSummaryRows(
   execution: WorkflowExecution,
   title: string,
@@ -820,96 +670,24 @@ function workflowSummaryRows(
   return rows
 }
 
-function taskSummaryRows(runtime: TaskExecution | undefined, definition: WorkflowTask | undefined, ref: string, iteration?: number): KeyValueRow[] {
-  const rows: KeyValueRow[] = [
-    { label: '任务类型', value: definition?.type || runtime?.taskType || '-' },
-    { label: '状态', value: <StatusBadge status={runtime?.status || 'NOT_SCHEDULED'} /> },
-  ]
-  if (runtime?.reasonForIncompletion) {
-    rows.push({ label: '未完成原因', value: <span className={styles.errorValue}>{runtime.reasonForIncompletion}</span> })
-  }
-  rows.push(
-    { label: '任务名称', value: definition?.name || runtime?.taskDefName || ref },
-    { label: '任务引用', value: ref, monospace: true },
-  )
-  if (!runtime) return rows
-  if (iteration != null) rows.push({ label: '循环轮次', value: iteration })
-  rows.push({ label: '重试次数', value: runtime.retryCount ?? 0 })
-  if (runtime.scheduledTime) rows.push({ label: '调度时间', value: formatTime(runtime.scheduledTime) })
-  if (runtime.startTime) rows.push({ label: '开始时间', value: formatTime(runtime.startTime) })
-  if (runtime.endTime) rows.push({ label: '结束时间', value: formatTime(runtime.endTime) })
-  if (runtime.startTime || runtime.scheduledTime) rows.push({ label: '耗时', value: taskDuration(runtime) })
-  if (runtime.workerId) rows.push({ label: '执行节点', value: runtime.workerId })
-  if (runtime.seq != null) rows.push({ label: '执行序号', value: runtime.seq })
-  const output = runtime.outputData
-  const evaluatedCase = output && typeof output === 'object' && !Array.isArray(output)
-    && 'caseOutput' in output ? output.caseOutput : undefined
-  if (['DECISION', 'SWITCH'].includes(runtime.taskType || definition?.type || '') && Array.isArray(evaluatedCase)) {
-    rows.push({ label: '匹配分支', value: String(evaluatedCase[0] ?? '-') })
-  }
-  return rows
-}
-
-function StatusBadge({ status }: { status?: string }) {
-  return <span className={`${styles.statusBadge} ${styles[statusTone(status)] || ''}`}>{statusText(status)}</span>
-}
-
 function taskAttemptLabel(task: TaskExecution, iteration?: number) {
   return iteration != null
     ? `第 ${iteration} 轮${task.retryCount ? ` · 重试 #${task.retryCount}` : ''}`
     : `#${task.retryCount ?? 0}`
 }
 
-function copyWithExecCommand(value: string) {
-  const textarea = document.createElement('textarea')
-  textarea.value = value
-  textarea.setAttribute('readonly', '')
-  textarea.style.position = 'fixed'
-  textarea.style.top = '0'
-  textarea.style.left = '0'
-  textarea.style.opacity = '0'
-  document.body.appendChild(textarea)
-  try {
-    textarea.focus()
-    textarea.select()
-    textarea.setSelectionRange(0, textarea.value.length)
-    return document.execCommand('copy')
-  } finally {
-    textarea.remove()
-  }
-}
-
 function CopyButton({ label, onClick }: { label: string; onClick: (event: React.MouseEvent<HTMLButtonElement>) => void }) {
   return <button type="button" className={styles.copyButton} aria-label={label} title={label} onClick={onClick}><CopyIcon size={14} /></button>
-}
-
-function EmptyPane({ text, compact = false }: { text: string; compact?: boolean }) {
-  return <div className={`${styles.emptyPane} ${compact ? styles.compactEmptyPane : ''}`}>{text}</div>
 }
 
 function isMainTab(value: string | null): value is MainTab {
   return MAIN_TABS.some(([tab]) => tab === value)
 }
 
-function taskDuration(task: TaskExecution) {
-  const start = task.startTime || task.scheduledTime
-  if (!start) return '-'
-  return formatDuration(Math.max(0, ((task.endTime && task.endTime > 0) ? task.endTime : Date.now()) - start))
-}
-
 function formatTimelineTick(value: number) {
   const date = new Date(value)
   const pad = (part: number, length = 2) => String(part).padStart(length, '0')
   return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`
-}
-
-function statusTone(status?: string) {
-  if (status === 'COMPLETED') return 'statusCompleted'
-  if (status === 'COMPLETED_WITH_ERRORS') return 'statusWarning'
-  if (status === 'RUNNING' || status === 'IN_PROGRESS') return 'statusRunning'
-  if (status === 'FAILED' || status === 'FAILED_WITH_TERMINAL_ERROR' || status === 'TIMED_OUT' || status === 'INTERRUPTED') return 'statusFailed'
-  if (status === 'TERMINATED' || status === 'CANCELED' || status === 'SKIPPED') return 'statusStopped'
-  return 'statusPending'
 }
 
 function isFailedStatus(status?: string) {
