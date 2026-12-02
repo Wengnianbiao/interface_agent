@@ -25,12 +25,14 @@ const emptyMetrics = {
   avgDurationMs: null, minDurationMs: null, maxDurationMs: null, successRate: null,
 }
 
-async function renderDashboard({ search = '', workflows = emptyMetrics, tasks = emptyMetrics, failed = false } = {}) {
+async function renderDashboard({ search = '', workflows = emptyMetrics, tasks = emptyMetrics, groups = [], failed = false } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const selection = statisticsSelection(new URLSearchParams(search))
-  const params = { ...selection.range, workflowRoute: selection.workflowRoute, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+  const filters = { ...selection.range, workflowRoute: selection.workflowRoute }
+  const params = { ...filters, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }
   const key = ['statistics-overview', params]
   client.setQueryData(['statistics-workflow-options'], [])
+  client.setQueryData(['statistics-groups', filters, 'workflows', 'totalCount', 1], { rows: groups, total: groups.length })
   client.setQueryData(key, {
     workflowCount: 2, taskCount: 7,
     runtime: { workflows, tasks, granularity: 'hour', trend: [{ startTime: params.startTime, workflowCount: workflows.totalCount, taskCount: tasks.totalCount }] },
@@ -49,9 +51,23 @@ test('dashboard renders global configuration and explicit empty states without e
   assert.match(html, /工作流总数<\/div><div[^>]*>2<\/div>/)
   assert.match(html, /任务节点总数<\/div><div[^>]*>7<\/div>/)
   assert.equal((html.match(/暂无执行数据/g) ?? []).length, 2)
+  assert.match(html, /所选范围内暂无执行趋势/)
+  assert.match(html, /所选范围内暂无工作流调用/)
   assert.match(html, /平均耗时<\/div><div[^>]*>—<\/div>/)
   assert.match(html, /执行次数<\/div><div[^>]*>0<\/div>/)
   assert.doesNotMatch(html, /<table|执行记录|每页|查看执行/)
+})
+
+test('workflow breakdown shows call counts and distinguishes zero duration from a missing sample', async () => {
+  const html = await renderDashboard({ groups: [
+    { workflowRoute: 'reports', workflowName: '报表处理', metrics: { ...emptyMetrics, totalCount: 4, durationCount: 2, avgDurationMs: 0 } },
+    { workflowRoute: 'orders', workflowName: '订单处理', metrics: { ...emptyMetrics, totalCount: 1 } },
+  ] })
+  assert.match(html, /aria-label="工作流调用汇总图"/)
+  assert.match(html, /aria-sort="descending"[^>]*><button[^>]*>调用次数/)
+  assert.match(html, /报表处理[\s\S]*?reports[\s\S]*?>4<\/span>[\s\S]*?>0 ms<\/span>/)
+  assert.match(html, /订单处理[\s\S]*?orders[\s\S]*?>1<\/span>[\s\S]*?>—<\/span>/)
+  assert.match(html, /共 2 个工作流/)
 })
 
 test('workflow selection renders its runtime metrics while keeping global configuration totals', async () => {
@@ -64,6 +80,8 @@ test('workflow selection renders its runtime metrics while keeping global config
   assert.match(html, /25 ms/)
   assert.match(html, /工作流状态分布：成功 6，失败 1，未结束 3/)
   assert.match(html, /60\.0%/)
+  assert.match(html, /趋势数据系列/)
+  assert.doesNotMatch(html, /所选范围内暂无执行趋势/)
 })
 
 test('failed refresh hides cached metrics and reports unavailable rather than zero data', async () => {

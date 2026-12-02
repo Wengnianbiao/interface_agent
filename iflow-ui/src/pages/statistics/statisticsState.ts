@@ -19,9 +19,15 @@ export function localDateTime(value: number) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+export function statisticsCount(value?: number) {
+  return value == null ? '—' : value.toLocaleString('zh-CN')
+}
+
 export function statisticsDuration(value: number | null | undefined) {
   if (value == null || !Number.isFinite(value)) return '—'
-  return `${new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(value)} ms`
+  const useSeconds = value >= 1000
+  const duration = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(useSeconds ? value / 1000 : value)
+  return `${duration} ${useSeconds ? 's' : 'ms'}`
 }
 
 export function statisticsRate(value: number | null | undefined) {

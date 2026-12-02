@@ -20,6 +20,8 @@ test('zero milliseconds and zero success rate remain distinct from no samples', 
   assert.equal(statisticsDuration(0), '0 ms')
   assert.equal(statisticsDuration(null), '—')
   assert.equal(statisticsDuration(12.345), '12.35 ms')
+  assert.equal(statisticsDuration(1000), '1 s')
+  assert.equal(statisticsDuration(14933.23), '14.93 s')
   assert.equal(statisticsRate(0), '0.0%')
   assert.equal(statisticsRate(null), '—')
   assert.equal(statisticsRate(1 / 3), '33.3%')

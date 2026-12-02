@@ -10,11 +10,37 @@ export interface StatisticsMetrics {
   successRate: number | null
 }
 
-export interface StatisticsOverviewParams {
+export interface StatisticsFilters {
   startTime: number
   endTime: number
-  timeZone: string
   workflowRoute?: string
+}
+
+export interface StatisticsOverviewParams extends StatisticsFilters {
+  timeZone: string
+}
+
+export type StatisticsGroup = 'workflows' | 'tasks'
+export type StatisticsGroupSort = 'totalCount' | 'avgDurationMs'
+
+export interface StatisticsGroupParams extends StatisticsFilters {
+  sort: StatisticsGroupSort
+  pageNum: number
+  pageSize: number
+}
+
+export interface StatisticsGroupRow {
+  workflowRoute: string
+  workflowName: string | null
+  nodeRef: string | null
+  taskName: string | null
+  taskType: string | null
+  metrics: StatisticsMetrics
+}
+
+export interface StatisticsGroupPage {
+  rows: StatisticsGroupRow[]
+  total: number
 }
 
 export type StatisticsGranularity = 'hour' | 'day' | 'month'
