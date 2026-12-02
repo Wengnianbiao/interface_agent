@@ -368,24 +368,46 @@
 
 .attemptSelector {
   display: flex;
-  max-width: 360px;
+  max-width: 290px;
   align-items: center;
   gap: 8px;
   margin-top: 12px;
   color: var(--iflow-color-text-muted);
-  font-size: 11px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
-.attemptSelector select {
-  height: 30px;
-  min-width: 150px;
-  padding: 0 28px 0 9px;
+.attemptSelector .attemptControl {
+  min-width: 0;
+  flex: 1;
   color: var(--iflow-color-text-secondary);
-  background: var(--iflow-color-surface);
-  border: 1px solid var(--iflow-color-border);
-  border-radius: 4px;
-  outline: none;
-  font-size: 11px;
+  font-size: 12px;
+}
+
+.attemptControl :global(.MuiSelect-select) {
+  padding-block: 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.attemptControl :global(.MuiOutlinedInput-notchedOutline) {
+  border-color: var(--iflow-color-border);
+}
+
+.attemptOption {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.attemptOptionLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .taskTabs {

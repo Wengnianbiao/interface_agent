@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
+import { MenuItem, Select } from '@mui/material'
 import { Helmet } from 'react-helmet'
 import {
   ArrowsOutIcon,
@@ -443,25 +444,35 @@ export function ExecutionDetailPage() {
                   {!selectedRuntime ? <span className={styles.notScheduled}>该任务尚未调度</span> : null}
 
                   {taskAttempts.length > 1 || selectedIteration != null ? (
-                    <label className={styles.attemptSelector}>
-                      <span>{selectedIteration != null ? '循环轮次' : '执行尝试'}</span>
-                      <select value={selectedRuntime?.taskId || ''} onChange={(event) => {
-                        const task = taskById.get(event.target.value)
-                        if (task) selectTaskExecution(task)
-                      }}>
-                        {taskAttempts.map((task) => {
-                          const iteration = iterationByTaskId.get(task.taskId)
-                          const label = iteration != null
-                            ? `第 ${iteration} 轮${task.retryCount ? ` · 重试 #${task.retryCount}` : ''}`
-                            : `#${task.retryCount ?? 0}`
-                          return (
-                            <option key={task.taskId} value={task.taskId}>
-                              {label} · {statusText(task.status)}
-                            </option>
-                          )
-                        })}
-                      </select>
-                    </label>
+                    <div className={styles.attemptSelector}>
+                      <span id="task-attempt-label">{selectedIteration != null ? '循环轮次' : '执行尝试'}</span>
+                      <Select
+                        labelId="task-attempt-label"
+                        className={styles.attemptControl}
+                        size="small"
+                        value={selectedRuntime?.taskId ?? ''}
+                        renderValue={() => selectedRuntime ? taskAttemptLabel(selectedRuntime, selectedIteration) : null}
+                        onChange={(event) => setSelectedTaskId(event.target.value)}
+                        MenuProps={{
+                          elevation: 3,
+                          anchorOrigin: { vertical: 'bottom', horizontal: 'left' },
+                          transformOrigin: { vertical: 'top', horizontal: 'left' },
+                          slotProps: {
+                            paper: { sx: { maxHeight: 'min(280px, calc(100% - 32px))' } },
+                            list: { dense: true },
+                          },
+                        }}
+                      >
+                        {taskAttempts.map((task) => (
+                          <MenuItem key={task.taskId} value={task.taskId}>
+                            <span className={styles.attemptOption}>
+                              <span className={styles.attemptOptionLabel}>{taskAttemptLabel(task, iterationByTaskId.get(task.taskId))}</span>
+                              <StatusBadge status={task.status} />
+                            </span>
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </div>
                   ) : null}
                 </div>
               </header>
@@ -841,6 +852,12 @@ function taskSummaryRows(runtime: TaskExecution | undefined, definition: Workflo
 
 function StatusBadge({ status }: { status?: string }) {
   return <span className={`${styles.statusBadge} ${styles[statusTone(status)] || ''}`}>{statusText(status)}</span>
+}
+
+function taskAttemptLabel(task: TaskExecution, iteration?: number) {
+  return iteration != null
+    ? `第 ${iteration} 轮${task.retryCount ? ` · 重试 #${task.retryCount}` : ''}`
+    : `#${task.retryCount ?? 0}`
 }
 
 function copyWithExecCommand(value: string) {
