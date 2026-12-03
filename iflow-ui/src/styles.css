@@ -2150,6 +2150,20 @@ textarea {
   border-left-color: rgba(255, 255, 255, 0.5);
 }
 
+.workflow-version-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.workflow-editor-actions .version-promote-action {
+  padding: 0 10px;
+  border-color: #d4e2f2;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .version-headbar-select {
   position: relative;
   display: inline-flex;
@@ -2291,12 +2305,6 @@ textarea {
 .version-headbar-item:hover,
 .version-headbar-item.selected {
   background: #eef4fb;
-}
-
-.workflow-editor-actions .version-headbar-promote {
-  display: flex;
-  border-top: 1px solid #e6edf4;
-  color: #1764ae;
 }
 
 .workflow-editor-actions .open-inspector-action {

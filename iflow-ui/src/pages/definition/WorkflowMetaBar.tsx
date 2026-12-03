@@ -42,7 +42,6 @@ function VersionHeadBarSelect({
   currentCreateTime,
   disabled,
   showCreationTime,
-  onPromote,
   onChange,
 }: {
   versions: number[]
@@ -51,7 +50,6 @@ function VersionHeadBarSelect({
   currentCreateTime?: number | string
   disabled?: boolean
   showCreationTime: boolean
-  onPromote?: () => void
   onChange: (version: number) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -119,10 +117,6 @@ function VersionHeadBarSelect({
               </button>
             )
           })}
-          {onPromote && <button type="button" role="menuitem" className="version-headbar-item version-headbar-promote"
-            onClick={() => { setOpen(false); onPromote() }}>
-            设为当前使用版本
-          </button>}
         </div>
       ) : null}
     </div>
@@ -200,19 +194,28 @@ export function WorkflowMetaBar({ actor }: { actor: WorkflowDefinitionActor }) {
       </div>
 
       <div className="workflow-editor-actions">
-        <VersionHeadBarSelect
-          versions={versions.length ? versions : workflow ? [workflow.version] : []}
-          details={versionDetails.data?.versions}
-          currentVersion={isNewWorkflow ? workflow?.version : baseline?.version}
-          currentCreateTime={baseline?.createTime}
-          disabled={!workflow}
-          showCreationTime={!isNewWorkflow}
-          onPromote={canPromote ? () => {
-            promote.reset()
-            setPromoteTarget({ route: savedRoute, version: selectedVersion.version })
-          } : undefined}
-          onChange={(version) => actor.send({ type: 'REQUEST_VERSION_CHANGE', version })}
-        />
+        <div className="workflow-version-actions">
+          <VersionHeadBarSelect
+            versions={versions.length ? versions : workflow ? [workflow.version] : []}
+            details={versionDetails.data?.versions}
+            currentVersion={isNewWorkflow ? workflow?.version : baseline?.version}
+            currentCreateTime={baseline?.createTime}
+            disabled={!workflow}
+            showCreationTime={!isNewWorkflow}
+            onChange={(version) => actor.send({ type: 'REQUEST_VERSION_CHANGE', version })}
+          />
+          {canPromote && <button
+            type="button"
+            className="ghost-action version-promote-action"
+            aria-haspopup="dialog"
+            onClick={() => {
+              promote.reset()
+              setPromoteTarget({ route: savedRoute, version: selectedVersion.version })
+            }}
+          >
+            设为当前使用版本
+          </button>}
+        </div>
         <button
           type="button"
           className="danger-action"
