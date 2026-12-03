@@ -147,7 +147,7 @@ export function ExecutionStatisticsPage() {
           <div className={styles.configurationMetric} title="当前已配置工作流，按 route 计数">
             <div className={styles.cardLabel}>工作流总数</div><div className={styles.configurationValue}>{count(data?.workflowCount)}</div>
           </div>
-          <div className={styles.configurationMetric} title="各工作流最新版本，包含分支、循环体和控制节点">
+          <div className={styles.configurationMetric} title="各工作流当前使用版本，包含分支、循环体和控制节点">
             <div className={styles.cardLabel}>任务节点总数</div><div className={styles.configurationValue}>{count(data?.taskCount)}</div>
           </div>
         </Paper>

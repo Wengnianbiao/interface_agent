@@ -50,7 +50,7 @@ class MySqlMetadataDAOTest {
     private PreparedStatement insertStatement;
 
     @Mock
-    private PreparedStatement maxStatement;
+    private PreparedStatement versionsStatement;
 
     @Mock
     private PreparedStatement latestVersionStatement;
@@ -62,7 +62,7 @@ class MySqlMetadataDAOTest {
     private ResultSet countResultSet;
 
     @Mock
-    private ResultSet maxResultSet;
+    private ResultSet versionsResultSet;
 
     @Mock
     private ResultSet selectResultSet;
@@ -91,33 +91,19 @@ class MySqlMetadataDAOTest {
     }
 
     @Test
-    void createWorkflowDefInsertsJsonAndRefreshesLatestVersion() throws Exception {
-        when(connection.prepareStatement(contains("SELECT COUNT"))).thenReturn(countStatement);
+    void firstWorkflowVersionIsCreatedAsLatest() throws Exception {
+        when(connection.prepareStatement(contains("FOR UPDATE"))).thenReturn(versionsStatement);
+        when(versionsStatement.executeQuery()).thenReturn(versionsResultSet);
         when(connection.prepareStatement(startsWith("INSERT INTO meta_workflow_def")))
                 .thenReturn(insertStatement);
-        when(connection.prepareStatement(contains("SELECT MAX(version)")))
-                .thenReturn(maxStatement);
-        when(connection.prepareStatement(startsWith("UPDATE meta_workflow_def SET latest_version")))
-                .thenReturn(latestVersionStatement);
-
-        when(countStatement.executeQuery()).thenReturn(countResultSet);
-        when(countResultSet.next()).thenReturn(true);
-        when(countResultSet.getObject(1)).thenReturn(0);
-
-        when(maxStatement.executeQuery()).thenReturn(maxResultSet);
-        when(maxResultSet.next()).thenReturn(true);
-        when(maxResultSet.getInt(1)).thenReturn(0);
-        when(maxResultSet.wasNull()).thenReturn(true);
 
         when(insertStatement.executeUpdate()).thenReturn(1);
-        when(latestVersionStatement.executeUpdate()).thenReturn(1);
 
         dao.createWorkflowDef(workflowDef());
 
         verify(insertStatement).setString(1, "demo");
         verify(insertStatement).setInt(2, 1);
-        verify(latestVersionStatement).setInt(1, 1);
-        verify(latestVersionStatement).setString(2, "demo");
+        verify(insertStatement).setInt(4, 1);
         verify(connection).commit();
     }
 
@@ -239,10 +225,10 @@ class MySqlMetadataDAOTest {
 
     @Test
     void duplicateRouteAndVersionIsRejectedWithoutInserting() throws Exception {
-        when(connection.prepareStatement(contains("SELECT COUNT"))).thenReturn(countStatement);
-        when(countStatement.executeQuery()).thenReturn(countResultSet);
-        when(countResultSet.next()).thenReturn(true);
-        when(countResultSet.getObject(1)).thenReturn(1);
+        when(connection.prepareStatement(contains("FOR UPDATE"))).thenReturn(versionsStatement);
+        when(versionsStatement.executeQuery()).thenReturn(versionsResultSet);
+        when(versionsResultSet.next()).thenReturn(true, false);
+        when(versionsResultSet.getInt("version")).thenReturn(1);
         assertThrows(WorkFlowConfigException.class, () -> dao.createWorkflowDef(workflowDef()));
         verify(connection, never()).prepareStatement(startsWith("INSERT"));
         verify(connection).rollback();
@@ -296,17 +282,12 @@ class MySqlMetadataDAOTest {
 
     @Test
     void sameBusinessNameCanBeInsertedUnderDifferentRoutesAndVersions() throws Exception {
-        when(connection.prepareStatement(contains("SELECT COUNT"))).thenReturn(countStatement);
+        when(connection.prepareStatement(contains("FOR UPDATE"))).thenReturn(versionsStatement);
+        when(versionsStatement.executeQuery()).thenReturn(versionsResultSet);
+        when(versionsResultSet.next()).thenReturn(false, false, true, false);
+        when(versionsResultSet.getInt("version")).thenReturn(1);
         when(connection.prepareStatement(startsWith("INSERT INTO meta_workflow_def"))).thenReturn(insertStatement);
-        when(connection.prepareStatement(contains("SELECT MAX(version)"))).thenReturn(maxStatement);
         when(connection.prepareStatement(startsWith("UPDATE meta_workflow_def SET latest_version"))).thenReturn(latestVersionStatement);
-        when(countStatement.executeQuery()).thenReturn(countResultSet);
-        when(countResultSet.next()).thenReturn(true);
-        when(countResultSet.getObject(1)).thenReturn(0);
-        when(maxStatement.executeQuery()).thenReturn(maxResultSet);
-        when(maxResultSet.next()).thenReturn(true);
-        when(maxResultSet.getInt(1)).thenReturn(0);
-        when(maxResultSet.wasNull()).thenReturn(true);
         when(insertStatement.executeUpdate()).thenReturn(1);
         when(latestVersionStatement.executeUpdate()).thenReturn(1);
         dao.createWorkflowDef(WorkflowDef.builder().route("first").version(1).name("相同中文名称").build());

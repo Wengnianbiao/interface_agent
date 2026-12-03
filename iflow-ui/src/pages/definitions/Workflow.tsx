@@ -129,10 +129,10 @@ export default function WorkflowDefinitions() {
         },
       },
       {
-        title: '最新版本',
+        title: '当前使用版本',
         dataIndex: 'version',
         key: 'version',
-        width: 105,
+        width: 115,
         align: 'center',
         render: (version) => typeof version === 'number' ? version : '-',
       },

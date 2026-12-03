@@ -178,7 +178,7 @@ export function ScheduleForm({ schedule, onClose, onSave, saving, error }: Sched
               slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
               onChange={(event) => setVersion(event.target.value === '' ? null : Number(event.target.value))}
             >
-              <MenuItem value="">最新版本</MenuItem>
+              <MenuItem value="">当前使用版本</MenuItem>
               {versionOptions.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
             </TextField>
           </Grid>

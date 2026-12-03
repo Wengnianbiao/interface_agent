@@ -1,6 +1,7 @@
 package com.helianhealth.iflow.core.service;
 
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowDef;
+import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowVersion;
 import com.helianhealth.iflow.common.exception.WorkFlowConfigException;
 import com.helianhealth.iflow.common.exception.WorkFlowErrorCode;
 import com.helianhealth.iflow.core.dao.MetadataDAO;
@@ -68,6 +69,16 @@ public class MetadataServiceImpl implements MetadataService {
     @Override
     public WorkflowDef getLatestWorkflowDef(String route) {
         return getWorkflowDef(route, null);
+    }
+
+    @Override
+    public void setLatestWorkflowVersion(String route, int version) {
+        metadataDAO.setLatestWorkflowVersion(route, version);
+    }
+
+    @Override
+    public List<WorkflowVersion> getWorkflowVersionDetails(String route) {
+        return metadataDAO.getWorkflowVersionDetails(route);
     }
 
     @Override

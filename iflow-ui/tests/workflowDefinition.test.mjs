@@ -1232,6 +1232,34 @@ test('imports and templates preserve route, business names and task names indepe
   }
 })
 
+test('version dates are loaded for every saved version on the previous metadata API', async () => {
+  const previousAdapter = lib.axios.defaults.adapter
+  const firstCreated = 1791538270000
+  const latestCreated = 1793693798000
+  lib.axios.defaults.adapter = async (config) => {
+    const path = config.url.split('/').at(-1)
+    if (path === 'details') throw new lib.axios.AxiosError('Not Found', undefined, config, undefined, { status: 404 })
+    if (path === 'detail') assert.equal(config.params.version, 1)
+    const data = {
+      versions: [1, 3],
+      latest: { ...wf(), version: 3, createTime: latestCreated },
+      detail: { ...wf(), version: 1, createTime: firstCreated },
+    }[path]
+    return { data: { code: 200, data }, status: 200, statusText: 'OK', headers: {}, config }
+  }
+  try {
+    assert.deepEqual(await lib.listWorkflowVersionDetails('review'), {
+      versions: [
+        { version: 1, createTime: firstCreated, latest: false },
+        { version: 3, createTime: latestCreated, latest: true },
+      ],
+      canPromote: false,
+    })
+  } finally {
+    lib.axios.defaults.adapter = previousAdapter
+  }
+})
+
 test('execution body editor restores raw XML, JSON and text with their formats', () => {
   const rawXml = '<root>\n  <patientCode id="56">患者编号</patientCode>\n</root>\n'
   for (const [contentType, format, rawBody] of [

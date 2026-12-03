@@ -1,7 +1,7 @@
 package com.helianhealth.iflow.core.service;
 
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowDef;
-import com.helianhealth.iflow.core.dao.MetadataDAO;
+import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowVersion;
 
 import java.util.List;
 
@@ -23,6 +23,10 @@ public interface MetadataService {
     WorkflowDef getWorkflowDef(String route, Integer version);
 
     WorkflowDef getLatestWorkflowDef(String route);
+
+    void setLatestWorkflowVersion(String route, int version);
+
+    List<WorkflowVersion> getWorkflowVersionDetails(String route);
 
     List<WorkflowDef> getAllLatest();
 

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useInterpret } from '@xstate/react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
   deleteWorkflowDefinition,
@@ -10,7 +11,7 @@ import {
 import { useMessageContext } from '@/components/providers/messageContext/MessageContext'
 import type { WorkflowDef } from '@/types/workflow'
 import { readWorkflowDraft } from '@/utils/workflowDraft'
-import { useInvalidateWorkflowDefs } from '@/utils/query'
+import { queryKeys, useInvalidateWorkflowDefs } from '@/utils/query'
 import { workflowDefinitionMachine } from './machine'
 import type {
   LoadedWorkflow,
@@ -68,6 +69,7 @@ async function loadWorkflow(attributes: WorkflowRouteAttributes): Promise<Loaded
 export function useWorkflowDefinition(attributes: WorkflowRouteAttributes) {
   const navigate = useNavigate()
   const { setMessage } = useMessageContext()
+  const queryClient = useQueryClient()
   const invalidateWorkflowDefs = useInvalidateWorkflowDefs()
   const actor = useInterpret(workflowDefinitionMachine, {
     services: {
@@ -94,6 +96,7 @@ export function useWorkflowDefinition(attributes: WorkflowRouteAttributes) {
     actions: {
       notifyWorkflowSaved: () => {
         void invalidateWorkflowDefs()
+        void queryClient.invalidateQueries({ queryKey: queryKeys.workflowVersionDetails })
         setMessage({ text: '工作流已保存', severity: 'success' })
       },
       notifyWorkflowReset: () => {
@@ -101,6 +104,7 @@ export function useWorkflowDefinition(attributes: WorkflowRouteAttributes) {
       },
       notifyWorkflowDeleted: () => {
         void invalidateWorkflowDefs()
+        void queryClient.invalidateQueries({ queryKey: queryKeys.workflowVersionDetails })
         setMessage({ text: '工作流版本已删除', severity: 'success' })
       },
       navigateToPendingVersion: (context: WorkflowDefinitionMachineContext) => {

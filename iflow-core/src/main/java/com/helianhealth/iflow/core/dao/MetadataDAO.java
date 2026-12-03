@@ -1,6 +1,7 @@
 package com.helianhealth.iflow.core.dao;
 
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowDef;
+import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowVersion;
 
 import java.util.List;
 import java.util.Optional;
@@ -19,13 +20,7 @@ public interface MetadataDAO {
     // ===== WorkflowDef =====
 
     /**
-     * 创建工作流定义（首次创建，版本默认从 1 开始）。
-     *
-     * <p>实现负责：
-     * <ul>
-     *   <li>{@code (name, version)} 唯一性校验；</li>
-     *   <li>同 name 下其他行的 {@code latest_version} 同步刷新。</li>
-     * </ul>
+     * 创建工作流定义。该路由的首个版本或新建的最高版本成为最新版本。
      */
     void createWorkflowDef(WorkflowDef def);
 
@@ -46,6 +41,12 @@ public interface MetadataDAO {
      * 取指定 route 的最新版本。
      */
     Optional<WorkflowDef> getLatestWorkflowDef(String route);
+
+    /** 将已存在的版本设为该路由的最新版本。 */
+    void setLatestWorkflowVersion(String route, int version);
+
+    /** 按版本号升序读取创建时间和最新版本标记。 */
+    List<WorkflowVersion> getWorkflowVersionDetails(String route);
 
     /**
      * 取指定 route 下的全部版本（按版本号升序）。

@@ -91,7 +91,7 @@ export function Schedules() {
         <>
           <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{request.route}</Typography>
           <Typography variant="caption" color="text.secondary">
-            {request.version == null ? '最新版本' : `版本 ${request.version}`}
+            {request.version == null ? '当前使用版本' : `版本 ${request.version}`}
           </Typography>
         </>
       ),

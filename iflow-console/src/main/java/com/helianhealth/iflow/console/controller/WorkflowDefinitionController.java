@@ -2,6 +2,7 @@ package com.helianhealth.iflow.console.controller;
 
 import com.helianhealth.iflow.common.base.ResultData;
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowDef;
+import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowVersion;
 import com.helianhealth.iflow.console.config.RequestMappingConstants;
 import com.helianhealth.iflow.core.service.MetadataService;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -45,6 +46,17 @@ public class WorkflowDefinitionController {
     @GetMapping("/latest")
     public ResultData<WorkflowDef> getLatestByQuery(@RequestParam("route") String route) {
         return ResultData.ok(metadataService.getLatestWorkflowDef(route));
+    }
+
+    @PutMapping("/latest")
+    public ResultData<Void> setLatestVersion(@RequestParam("route") String route, @RequestParam("version") int version) {
+        metadataService.setLatestWorkflowVersion(route, version);
+        return ResultData.ok();
+    }
+
+    @GetMapping("/versions/details")
+    public ResultData<List<WorkflowVersion>> listVersionDetails(@RequestParam("route") String route) {
+        return ResultData.ok(metadataService.getWorkflowVersionDetails(route));
     }
 
     @GetMapping("/detail")

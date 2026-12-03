@@ -3,6 +3,7 @@ package com.helianhealth.iflow.persistence.mysql.dao;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowDef;
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowTask;
+import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowVersion;
 import com.helianhealth.iflow.common.exception.WorkFlowConfigException;
 import com.helianhealth.iflow.common.exception.WorkFlowErrorCode;
 import com.helianhealth.iflow.core.dao.MetadataDAO;
@@ -22,11 +23,14 @@ import java.util.Optional;
  * MySQL {@link MetadataDAO}（WorkflowDef CRUD）。
  *
  * <p>定义内容通过 {@code json_data} 序列化，审计时间统一从 {@code created_on}/{@code modified_on}
- * 回填；{@code latest_version} 为索引投影列。
+ * 回填；{@code latest_version} 指向该路由默认使用的版本。
  */
 @Repository
 @ConditionalOnMySqlRepository
 public class MySqlMetadataDAO extends MySqlBaseDAO implements MetadataDAO {
+
+    private static final String SELECT_VERSIONS = "SELECT version, created_on, version = latest_version AS is_latest "
+            + "FROM meta_workflow_def WHERE route = ? ORDER BY version";
 
     public MySqlMetadataDAO(
             DataSource dataSource,
@@ -39,12 +43,19 @@ public class MySqlMetadataDAO extends MySqlBaseDAO implements MetadataDAO {
         validate(def);
         withTransaction(
                 tx -> {
-                    if (workflowExists(tx, def.getRoute(), def.getVersion())) {
+                    var versions = lockVersions(tx, def.getRoute());
+                    if (versions.stream().anyMatch(item -> item.getVersion() == def.getVersion())) {
                         throw new WorkFlowConfigException(
                                 WorkFlowErrorCode.REPOSITORY_SAVE_ERROR,
                                 "工作流定义已存在: " + def.key());
                     }
-                    insertWorkflowDef(tx, def);
+                    boolean becomesLatest = versions.isEmpty() || def.getVersion() > versions.getLast().getVersion();
+                    int latestVersion = becomesLatest ? def.getVersion() : versions.stream()
+                            .filter(WorkflowVersion::isLatest).findFirst().orElseThrow().getVersion();
+                    insertWorkflowDef(tx, def, latestVersion);
+                    if (becomesLatest && !versions.isEmpty()) {
+                        updateLatestVersion(tx, def.getRoute(), latestVersion);
+                    }
                 });
     }
 
@@ -111,6 +122,23 @@ public class MySqlMetadataDAO extends MySqlBaseDAO implements MetadataDAO {
     }
 
     @Override
+    public void setLatestWorkflowVersion(String route, int version) {
+        withTransaction(tx -> {
+            var target = lockVersions(tx, route).stream().filter(item -> item.getVersion() == version).findFirst()
+                    .orElseThrow(() -> new WorkFlowConfigException(WorkFlowErrorCode.WORKFLOW_NOT_FOUND,
+                            "工作流定义不存在: " + WorkflowDef.getKey(route, version)));
+            if (!target.isLatest()) {
+                updateLatestVersion(tx, route, version);
+            }
+        });
+    }
+
+    @Override
+    public List<WorkflowVersion> getWorkflowVersionDetails(String route) {
+        return queryWithTransaction(SELECT_VERSIONS, q -> q.addParameter(route).executeAndFetch(this::readVersions));
+    }
+
+    @Override
     public List<WorkflowDef> getAllVersions(String route) {
         final String sql =
                 "SELECT json_data, created_on, modified_on "
@@ -134,6 +162,7 @@ public class MySqlMetadataDAO extends MySqlBaseDAO implements MetadataDAO {
                 "DELETE FROM meta_workflow_def WHERE route = ? AND version = ?";
         withTransaction(
                 tx -> {
+                    var versions = lockVersions(tx, route);
                     execute(
                             tx,
                             deleteSql,
@@ -145,9 +174,29 @@ public class MySqlMetadataDAO extends MySqlBaseDAO implements MetadataDAO {
                                                     + WorkflowDef.getKey(route, version));
                                 }
                             });
-                    getLatestVersion(tx, route)
-                            .ifPresent(maxVersion -> updateLatestVersion(tx, route, maxVersion));
+                    boolean wasLatest = versions.stream().anyMatch(item -> item.getVersion() == version && item.isLatest());
+                    if (wasLatest && versions.size() > 1) {
+                        int remainingIndex = versions.size() - 1;
+                        if (versions.get(remainingIndex).getVersion() == version) {
+                            remainingIndex--;
+                        }
+                        updateLatestVersion(tx, route, versions.get(remainingIndex).getVersion());
+                    }
                 });
+    }
+
+    private List<WorkflowVersion> lockVersions(Connection tx, String route) {
+        return query(tx, SELECT_VERSIONS + " FOR UPDATE", q -> q.addParameter(route).executeAndFetch(this::readVersions));
+    }
+
+    private List<WorkflowVersion> readVersions(ResultSet rs) throws SQLException {
+        List<WorkflowVersion> versions = new ArrayList<>();
+        while (rs.next()) {
+            Timestamp createdOn = rs.getTimestamp("created_on");
+            versions.add(new WorkflowVersion(rs.getInt("version"), createdOn == null ? null : createdOn.getTime(),
+                    rs.getBoolean("is_latest")));
+        }
+        return versions;
     }
 
     private List<WorkflowDef> readWorkflowDefs(ResultSet rs) throws SQLException {
@@ -176,26 +225,6 @@ public class MySqlMetadataDAO extends MySqlBaseDAO implements MetadataDAO {
                 q -> q.addParameter(route).addParameter(version).exists());
     }
 
-    private Optional<Integer> getLatestVersion(Connection tx, String route) {
-        final String sql = "SELECT MAX(version) AS version FROM meta_workflow_def WHERE route = ?";
-        Integer value =
-                query(
-                        tx,
-                        sql,
-                        q -> {
-                            q.addParameter(route);
-                            return q.executeAndFetch(
-                                    rs -> {
-                                        if (!rs.next()) {
-                                            return null;
-                                        }
-                                        int version = rs.getInt(1);
-                                        return rs.wasNull() ? null : version;
-                                    });
-                        });
-        return Optional.ofNullable(value);
-    }
-
     private void updateLatestVersion(Connection tx, String route, int version) {
         final String sql = "UPDATE meta_workflow_def SET latest_version = ? WHERE route = ?";
         execute(
@@ -204,13 +233,11 @@ public class MySqlMetadataDAO extends MySqlBaseDAO implements MetadataDAO {
                 q -> q.addParameter(version).addParameter(route).executeUpdate());
     }
 
-    private void insertWorkflowDef(Connection tx, WorkflowDef def) {
+    private void insertWorkflowDef(Connection tx, WorkflowDef def, int latestVersion) {
         final String sql =
-                "INSERT INTO meta_workflow_def (route, version, json_data) VALUES (?, ?, ?)";
+                "INSERT INTO meta_workflow_def (route, version, json_data, latest_version) VALUES (?, ?, ?, ?)";
         execute(tx, sql, q -> q.addParameter(def.getRoute())
-                .addParameter(def.getVersion()).addJsonParameter(def).executeUpdate());
-        int latestVersion = getLatestVersion(tx, def.getRoute()).orElse(def.getVersion());
-        updateLatestVersion(tx, def.getRoute(), Math.max(latestVersion, def.getVersion()));
+                .addParameter(def.getVersion()).addJsonParameter(def).addParameter(latestVersion).executeUpdate());
     }
 
     private void validate(WorkflowDef def) {

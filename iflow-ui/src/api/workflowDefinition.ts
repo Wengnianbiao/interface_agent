@@ -46,10 +46,10 @@ export async function listWorkflowDefinitions(): Promise<WorkflowDef[]> {
   }
 }
 
-export async function getWorkflowDefinition(route: string, version?: number): Promise<WorkflowDef> {
+export async function getWorkflowDefinition(route: string, version?: number, signal?: AbortSignal): Promise<WorkflowDef> {
   const url = version != null ? `${BASE}/detail` : `${BASE}/latest`
   const { data } = await axios.get<ApiResult<WorkflowDef & { nodes?: WorkflowTask[] }>>(url, {
-    params: version != null ? { route, version } : { route },
+    params: version != null ? { route, version } : { route }, signal,
   })
   return normalizeWorkflowDef(unwrapResult(data, `工作流配置不存在: ${route}`))
 }
@@ -83,12 +83,51 @@ export async function deleteWorkflowDefinition(route: string, version?: number):
   }
 }
 
-export async function listWorkflowVersions(route: string): Promise<number[]> {
+export async function listWorkflowVersions(route: string, signal?: AbortSignal): Promise<number[]> {
   try {
-    const { data } = await axios.get<ApiResult<number[]>>(`${BASE}/versions`, { params: { route } })
+    const { data } = await axios.get<ApiResult<number[]>>(`${BASE}/versions`, { params: { route }, signal })
     return unwrapResult(data, '加载工作流版本失败')
   } catch (error) {
     throw normalizeApiError(error, '加载工作流版本失败')
+  }
+}
+
+export type WorkflowVersion = {
+  version: number
+  createTime: number | string | null
+  latest: boolean
+}
+
+export async function listWorkflowVersionDetails(route: string, signal?: AbortSignal): Promise<{
+  versions: WorkflowVersion[]
+  canPromote: boolean
+}> {
+  try {
+    const { data } = await axios.get<ApiResult<WorkflowVersion[]>>(`${BASE}/versions/details`, { params: { route }, signal })
+    return { versions: unwrapResult(data, '加载版本详情失败'), canPromote: true }
+  } catch (error) {
+    if (!axios.isAxiosError(error) || error.response?.status !== 404) {
+      throw normalizeApiError(error, '加载版本详情失败')
+    }
+  }
+
+  const [versionNumbers, latest] = await Promise.all([
+    listWorkflowVersions(route, signal),
+    getWorkflowDefinition(route, undefined, signal),
+  ])
+  const versions = await Promise.all(versionNumbers.map(async (version) => {
+    const definition = version === latest.version ? latest : await getWorkflowDefinition(route, version, signal)
+    return { version, createTime: definition.createTime ?? null, latest: version === latest.version }
+  }))
+  return { versions, canPromote: false }
+}
+
+export async function setLatestWorkflowVersion(route: string, version: number): Promise<void> {
+  try {
+    const { data } = await axios.put<ApiResult<unknown>>(`${BASE}/latest`, undefined, { params: { route, version } })
+    unwrapVoid(data, '设置当前使用版本失败')
+  } catch (error) {
+    throw normalizeApiError(error, '设置当前使用版本失败')
   }
 }
 

@@ -19,6 +19,7 @@ export const STALE_TIME_WORKFLOW_DEFS = 600_000
 
 export const queryKeys = {
   workflowDefs: ['workflowDefs'] as const,
+  workflowVersionDetails: ['workflowVersionDetails'] as const,
   workflowExecutions: (params: WorkflowExecutionSearchParams) =>
     ['workflowExecutions', params] as const,
 }
