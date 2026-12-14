@@ -33,7 +33,7 @@
 - `startWorkflow()` 解析定义和实例 ID，构建运行时模型，持久化实例，并在调用线程上执行首次决策，随后返回实例 ID。启动过程中发生基础设施错误时，应尽力清理实例，并重新抛出原始错误。
 - `startWorkflowSync()` 独立创建实例，在持久化／决策前注册完成通知，并在释放实例锁后等待终态结果。`WorkflowExecutionService` 委托调用这两个入口，并保留各自的返回类型。两个启动实现保持独立，禁止添加模式分派器。
 - 只有 `startWorkflowSync()` 等待完成。在创建实例并执行决策前，注册用于完成通知的 Semaphore；返回或被中断时移除注册。中断只停止等待，不取消工作流；取消需要显式终止工作流。
-- 实例锁只覆盖决策和状态更新，禁止覆盖 I/O 或信号量等待。决策工作线程和 I/O 工作线程都不等待工作流完成。详见[同步执行](../docs/synchronous-workflow-execution.md)。
+- 实例锁只覆盖决策和状态更新，禁止覆盖 I/O 或信号量等待。决策工作线程和 I/O 工作线程都不等待工作流完成。
 
 ## 决策与调度
 
@@ -51,11 +51,11 @@
 
 ## 超时与中断
 
-- `WorkflowExecutorOps.resolveWorkflowDefinition()` 只复制一次定义。节点策略默认值归属于 `WorkflowTask`：重试次数、重试间隔和启动延迟为 0，重试方式为 FIXED；不从配置类补齐。`createWorkflowModel()` 使用这份隔离定义，并且只解析一次工作流的有效超时时间；定义中大于零的超时时间覆盖系统默认值。禁止修改共享元数据，也禁止在检查时重新解析全局默认值。详见[任务执行策略配置](../docs/task-execution-policy.md)。
+- `WorkflowExecutorOps.resolveWorkflowDefinition()` 只复制一次定义。`WorkflowTask` 提供节点策略默认值，重试次数、重试间隔和启动延迟为 0，重试方式为 FIXED。配置类不补齐这些默认值。`createWorkflowModel()` 使用这份隔离定义，并且只解析一次工作流的有效超时时间。定义中大于零的超时时间覆盖系统默认值。禁止修改共享元数据，也禁止在检查时重新解析全局默认值。
 - 禁止添加通用的节点超时元数据。协议任务负责 I/O 超时，GraalJS 负责脚本求值时限，SPI 扩展负责自身调用超时。`TaskType.isBuiltIn()` 判定的控制任务永不重试；其他任务是否可重试，由失败状态和剩余重试次数决定，与 `isAsync()` 或是否已在注册表中注册无关。INLINE 和 MAPPING 将执行错误报告为 `FAILED_WITH_TERMINAL_ERROR`。重试决策属于 Decider。取消、终止性错误和工作流终止都不触发重试。
 - 超时检查和策略处理归属于**返回 void 的 `DeciderService.checkWorkflowTimeout()`**。使用 `System.currentTimeMillis()` 和运行时定义中的超时时间。Sweeper 调用同一方法，但不推进执行；禁止抽取独立的检查器／策略服务，也禁止在这条路径中注入 `Clock`。
 - `WorkflowExecutorOps` 在调用 Decider 前拦截已终结的工作流。存在 `lastRetriedTime` 时从该时间计时，否则从 `startTime` 计时；到达截止时间即触发超时。`TIME_OUT_WF` 抛出携带 `TIMED_OUT` 状态的 `TerminateWorkflowException`；`ALERT_ONLY` 在每次检查发现超时时记录日志，不修改或保存实例状态，也不发出终态事件。
-- 默认超时时间为 60 秒，默认策略为 `TIME_OUT_WF`。超时配置和历史实例规则见[工作流超时](../docs/workflow-timeout.md)；保持 Decider 与 Sweeper 的行为一致。
+- 默认超时时间为 60 秒，默认策略为 `TIME_OUT_WF`。保持 Decider 与 Sweeper 的行为一致。
 - 手动中断使用 `TERMINATED`（终态、执行未成功），取消非终态任务，并唤醒同步等待者。进程重启清理使用 `INTERRUPTED`；其优先级高于超时，并且由于内存队列无法恢复，必须取消未完成任务。不提供可恢复的暂停状态。
 
 ## 持久化与生命周期

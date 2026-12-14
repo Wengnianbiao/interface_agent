@@ -89,9 +89,9 @@ agent:
 
 **3. 启动应用**
 
-先执行上面的四条 MySQL 初始化命令，再启动宿主 Spring Boot 应用。Starter 自动装配引擎、五类系统任务、入站网关、控制台、定时调度和 MCP，无需额外包扫描或手动导入配置。控制台页面使用宿主应用的地址和 context path。
+先按本地 demo 小节中的命令初始化 MySQL，再启动宿主 Spring Boot 应用。Starter 自动装配引擎、五类系统任务、入站网关、控制台、定时调度和 MCP，无需额外包扫描或手动导入配置。控制台页面使用宿主应用的地址和 context path。
 
-默认构建和 Starter 依赖均不包含 demo。开关、宿主 Bean 替换及任务模块裁剪见 [Spring Boot Starter 接入](docs/spring-boot-starter.md)。
+默认构建和 Starter 依赖均不包含 demo。
 
 ### Docker 演示
 
@@ -124,12 +124,12 @@ iflow-common (基础层)
 ### 核心特性
 
 - **模块化分层架构**：基础层（common）→ 数据层（repository）→ 核心层（core）→ 服务层（scheduler、gateway、console、ai）→ 自动配置（starter）
-- **SPI动态扩展机制**：支持SPI动态注册扩展，可插拔调用客户端，支持 HTTP、WebService、JDBC 等协议，详见 [SPI 扩展接入与命名迁移](docs/spi-extensions.md)
-- **JDBC任务**：模块默认携带 MySQL、PostgreSQL、SQL Server、Oracle、openGauss、Kingbase 驱动，编辑器按厂商切换连接 URL 模板，详见 [JDBC 任务配置](docs/jdbc-task.md)
+- **SPI 扩展**支持动态注册，可调用 HTTP、WebService、JDBC 等协议客户端。
+- **JDBC 任务**默认携带 MySQL、PostgreSQL、SQL Server、Oracle、openGauss、Kingbase 驱动，编辑器按厂商切换连接 URL 模板。
 - **配置化驱动**：工作流配置存储在数据库，支持动态修改无需重启，参数映射支持 SpEL 表达式
 - **AI智能协作**：内置MCP接口，支持AI Agent自动理解接口文档并生成配置
 - **可视化管理**：提供 React 前端控制台，支持工作流可视化编排和参数配置
-- **内存异步 Worker**：支持以 Spring Bean 注册 Conductor 风格 Worker；任务仅在当前进程执行，停机终止且不恢复，详见 [接入说明](docs/in-memory-worker.md)
+- **内存异步队列**在当前进程内调度异步任务。进程重启时清理未结束的执行实例。
 
 ## 🤖 AI 协作配置
 

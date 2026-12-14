@@ -60,7 +60,7 @@ conductor-3.30.2/         # 上游 Conductor 参考实现（UI 与引擎模式�
 
 - **范围与抽象：** 每个新增类、接口、依赖、配置项和公共 API 都必须服务于所需行为。现有职责承载方能够清晰表达改动时，优先复用；删除废弃方案遗留的抽象。
 - **每项规则有唯一的职责归属：** 确保配置解析、校验、策略决策和状态转换各自有明确的负责组件。其他调用方应复用这些行为，不要维护不同变体。Core 的具体职责划分见 `iflow-core/AGENTS.md`。
-- **兼容性须有依据：** 保留现有公共契约和受支持的持久化数据。不要为假想调用方引入静默的空值或默认值处理、别名或兼容分支；应在适当边界显式处理无效数据。
+- **兼容性须有依据。** 当前按单院部署持续迭代，以院内实际使用的接口和持久化数据为兼容依据。无效数据应在适当边界显式处理。
 - **行为与验证：** 同时审查所需路径及相关失败、边界场景。测试应断言可观察的契约，避免仅复述实现或为不必要的层次提供理由。
 
 ## 常用命令
@@ -81,7 +81,7 @@ pnpm test:executions   # 执行搜索 / 任务索引变更
 pnpm build
 ```
 
-数据库初始化脚本位于 `docs/init_mysql/`，产品文档位于 `docs/`。
+数据库初始化脚本位于 `docs/init_mysql/`，启动与接入说明见 [README](README.md)。
 演示应用的源码、配置和 POM 均纳入版本控制。在 IDEA 中启用 Maven 的 `demo` profile 并重新加载项目，即可运行或调试其主类；这与 Spring profile 相互独立。Docker 脚本也是显式启用演示应用构建的入口。
 后端行为变更需运行相关模块测试。UI 变更还需遵循 `iflow-ui/AGENTS.md` 中的浏览器验证和检查要求。仅修改文档时，检查差异和链接即可，无需完整构建应用。
 
@@ -103,6 +103,4 @@ pnpm build
 
 - UI / 画布 / 定义编辑器 → `iflow-ui/AGENTS.md`
 - Executor、Decider、系统任务、分叉执行 → `iflow-core/AGENTS.md`
-- 同步执行行为 → `docs/synchronous-workflow-execution.md`
-- 工作流超时与重启清理 → `docs/workflow-timeout.md`
 - 运行时参数解析 → `iflow-core/src/main/java/com/helianhealth/iflow/core/utils/ParametersUtils.java`
