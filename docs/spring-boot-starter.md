@@ -73,7 +73,7 @@ agent:
 
 - `iflow.enabled=false` 关闭 Starter 的引擎、任务、持久化 Bean 和 Web 入口装配。宿主 Spring Boot 自身的数据源配置仍由宿主管理。
 - `agent.console.enabled=false` 关闭控制台 API，保留引擎、入站网关与 MCP。控制台 JAR 中的静态资源仍按宿主 Spring MVC 的静态资源规则提供。
-- `iflow.mcp.enabled=false` 关闭 MCP 入口、会话和 Tool 注册等组件。
+- `iflow.mcp.enabled=false` 关闭 MCP 入口和工具注册组件。
 - 有 `WorkflowScheduleDAO` Bean 时默认启用工作流定时调度，Servlet 和非 Web 宿主均可触发已保存的计划。MySQL 持久化提供默认实现，也可由宿主提供。`iflow.scheduler.enabled=false` 可关闭调度，详见[工作流定时调度](workflow-schedule-design.md#启用)。
 - 非 Servlet 宿主按上述开关装配运行时组件。网关和控制台等 Web 入口仅在 Servlet 宿主装配。
 

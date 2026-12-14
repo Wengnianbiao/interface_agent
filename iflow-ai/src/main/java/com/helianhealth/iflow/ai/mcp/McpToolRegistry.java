@@ -7,7 +7,6 @@ import com.helianhealth.iflow.ai.mcp.protocol.ToolDefinition;
 import com.helianhealth.iflow.common.exception.WorkFlowErrorCode;
 import com.helianhealth.iflow.common.exception.WorkFlowException;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.io.support.ResourcePatternResolver;
@@ -34,8 +33,6 @@ import java.util.Map;
 @Component
 public class McpToolRegistry {
 
-    private static final String DEFAULT_SCHEMA_LOCATION = "classpath:mcp/tool-schemas.json";
-
     private final ObjectMapper objectMapper;
     private final List<McpToolDispatcher> dispatchers;
     private final String schemaLocation;
@@ -45,10 +42,10 @@ public class McpToolRegistry {
 
     public McpToolRegistry(ObjectMapper objectMapper,
                            List<McpToolDispatcher> dispatchers,
-                           @Value("${iflow.mcp.schema-location:" + DEFAULT_SCHEMA_LOCATION + "}") String schemaLocation) {
+                           McpServerProperties properties) {
         this.objectMapper = objectMapper;
         this.dispatchers = dispatchers;
-        this.schemaLocation = schemaLocation;
+        this.schemaLocation = properties.getSchemaLocation();
     }
 
     @PostConstruct
@@ -88,7 +85,7 @@ public class McpToolRegistry {
      * 全部 tool 定义（按 schema 文件中声明的顺序）
      */
     public List<ToolDefinition> listTools() {
-        return Collections.unmodifiableList(new java.util.ArrayList<>(tools.values()));
+        return List.copyOf(tools.values());
     }
 
     /**

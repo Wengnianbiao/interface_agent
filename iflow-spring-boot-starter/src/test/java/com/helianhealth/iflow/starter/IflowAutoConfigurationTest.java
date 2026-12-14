@@ -123,7 +123,7 @@ class IflowAutoConfigurationTest {
             assertThat(registry.isSystemTask("DO_WHILE")).isTrue();
             Map<?, ?> mappers = context.getBean(IflowCoreConfiguration.TASK_MAPPERS_BY_TASK_TYPE, Map.class);
             assertThat(mappers.get("SPI")).isInstanceOf(TaskMapper.class);
-            assertThat(context.getBean(McpToolRegistry.class).listTools()).hasSize(1);
+            assertThat(context.getBean(McpToolRegistry.class).listTools()).isEmpty();
         });
     }
 

@@ -27,8 +27,7 @@ public class ToolDefinition {
     private JsonNode inputSchema;
 
     /**
-     * Tool 出参 schema（JSON Schema），描述 {@code tools/call} 成功时 {@code McpToolPayload.data} 的结构。
-     * 失败时无 data，见 {@code content[].text} 内 {@code error} / {@code message}。
+     * Tool 出参 schema，描述成功响应中的 structuredContent。
      */
     private JsonNode outputSchema;
 

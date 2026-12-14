@@ -160,25 +160,20 @@ iflow-common (基础层)
 
 ### AI 对接方式
 
-AI Agent 通过 **MCP Streamable HTTP**（规范 `2025-11-25`，`POST /mcp`，JSON-RPC 2.0）统一操作配置；人工管理走控制台 API（`/api/workflow/*`）。
+iFlow 提供 [MCP 2026-07-28 Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) 端点。支持该版本的客户端可以直接向 `POST /mcp` 发送 `server/discover` 获取服务信息，或发送 `tools/list` 读取工具清单。每个 JSON-RPC 2.0 请求独立携带协议版本和客户端能力。当前内置工具清单为空。
 
-握手后 Server 会返回 `MCP-Session-Id` 与 `MCP-Protocol-Version` 响应头；notification（如 `notifications/initialized`）返回 `202 Accepted`。
+可用以下请求验证接入（按部署调整地址）：
 
-MCP Server 与 Spring 同进程托管，由 starter 默认开启，可通过 `iflow.mcp.enabled=false` 关闭：
-
-```yaml
-iflow:
-  mcp:
-    enabled: true              # 是否启用 MCP 入口
-    base-path: /mcp            # Streamable HTTP 端点
-    protocol-version: 2025-11-25
-    session-enabled: true      # initialize 时分配 MCP-Session-Id
-    strict-session: false      # 是否强制后续请求携带 Session
-    server-name: iflow
-    server-version: 1.0.0
+```bash
+curl 'http://127.0.0.1:8099/mcp' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -H 'MCP-Protocol-Version: 2026-07-28' \
+  -H 'Mcp-Method: tools/list' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}'
 ```
 
-当前 MCP 注册 `agent_health` Tool，通过 `action=ping` 检查进程，或通过 `action=check` 检查数据源。工作流定义、执行查询与统计使用控制台 `/api/workflow/*` API。
+Starter 在 Servlet 宿主中默认启用端点。`iflow.mcp.enabled=false` 可关闭 MCP，`iflow.mcp.base-path` 可修改路径。浏览器发送 `Origin` 时，服务端按 `iflow.mcp.allowed-origins` 精确校验来源。调用具名工具时，`Mcp-Name` 请求头须与请求体的 `params.name` 一致。
 
 ---
 

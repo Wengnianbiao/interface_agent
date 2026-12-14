@@ -14,7 +14,8 @@ import java.util.Objects;
  *   <li>-32601 Method not found</li>
  *   <li>-32602 Invalid params</li>
  *   <li>-32603 Internal error</li>
- *   <li>-32000 ~ -32099 Server error（MCP 实现可在该区段自定义）</li>
+ *   <li>-32020 HeaderMismatch</li>
+ *   <li>-32022 UnsupportedProtocolVersionError</li>
  * </ul>
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -25,6 +26,9 @@ public class JsonRpcError {
     public static final int METHOD_NOT_FOUND = -32601;
     public static final int INVALID_PARAMS = -32602;
     public static final int INTERNAL_ERROR = -32603;
+
+    public static final int HEADER_MISMATCH = -32020;
+    public static final int UNSUPPORTED_VERSION = -32022;
 
     private int code;
 

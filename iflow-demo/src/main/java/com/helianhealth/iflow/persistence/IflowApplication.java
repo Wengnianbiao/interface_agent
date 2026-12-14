@@ -1,5 +1,6 @@
 package com.helianhealth.iflow.persistence;
 
+import com.helianhealth.iflow.ai.mcp.McpServerConfiguration;
 import com.helianhealth.iflow.core.config.IflowCoreConfiguration;
 import com.helianhealth.iflow.scheduler.WorkflowScheduleConfiguration;
 import org.springframework.boot.SpringApplication;
@@ -12,7 +13,7 @@ import org.springframework.context.annotation.Import;
             "com.helianhealth.iflow.tasks",
             "com.helianhealth.iflow.gateway"
         })
-@Import({IflowCoreConfiguration.class, WorkflowScheduleConfiguration.class})
+@Import({IflowCoreConfiguration.class, WorkflowScheduleConfiguration.class, McpServerConfiguration.class})
 public class IflowApplication {
     
     public static void main(String[] args) {
