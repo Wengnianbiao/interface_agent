@@ -1,4 +1,4 @@
-package com.helianhealth.iflow.persistence.mysql.dao;
+package com.helianhealth.iflow.persistence.common.util;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,11 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class MySqlExecutionJsonSupportTest {
+class ExecutionJsonSupportTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final MySqlExecutionJsonSupport support =
-            new MySqlExecutionJsonSupport(objectMapper);
+    private final ExecutionJsonSupport support =
+            new ExecutionJsonSupport(objectMapper);
 
     @ParameterizedTest
     @EnumSource(value = WorkflowModel.Status.class, names = {"TERMINATED", "INTERRUPTED"})
@@ -77,13 +77,13 @@ class MySqlExecutionJsonSupportTest {
         task.setReferenceTaskName("noop");
         task.setRetryCount(2);
 
-        assertEquals("noop_2", MySqlExecutionJsonSupport.taskKey(task));
+        assertEquals("noop_2", ExecutionJsonSupport.taskKey(task));
     }
 
     @Test
     void largeTaskAndWorkflowPayloadsRoundTripThroughCompression() {
         ExecutionPayloadCodec codec = new ExecutionPayloadCodec(32, 1024 * 1024);
-        MySqlExecutionJsonSupport compressing = new MySqlExecutionJsonSupport(objectMapper, codec);
+        ExecutionJsonSupport compressing = new ExecutionJsonSupport(objectMapper, codec);
         String body = "fee-service-item-".repeat(40);
 
         TaskModel task = new TaskModel();

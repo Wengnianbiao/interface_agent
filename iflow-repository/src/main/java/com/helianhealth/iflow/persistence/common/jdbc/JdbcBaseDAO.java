@@ -1,13 +1,13 @@
-package com.helianhealth.iflow.persistence.mysql.dao;
+package com.helianhealth.iflow.persistence.common.jdbc;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.helianhealth.iflow.persistence.mysql.util.ExecuteFunction;
-import com.helianhealth.iflow.persistence.mysql.util.Query;
-import com.helianhealth.iflow.persistence.mysql.util.QueryFunction;
-import com.helianhealth.iflow.persistence.mysql.util.TransactionalFunction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -16,17 +16,21 @@ import java.sql.SQLException;
 import java.util.function.Consumer;
 
 /**
- * MySQL JDBC
+ * JDBC 仓储事务和查询支持。
  */
-public abstract class MySqlBaseDAO {
+public abstract class JdbcBaseDAO {
 
     protected final Logger logger = LoggerFactory.getLogger(getClass());
     protected final ObjectMapper objectMapper;
     protected final DataSource dataSource;
+    private final TransactionTemplate transactions;
 
-    protected MySqlBaseDAO(ObjectMapper objectMapper, DataSource dataSource) {
+    protected JdbcBaseDAO(ObjectMapper objectMapper, DataSource dataSource) {
         this.objectMapper = objectMapper;
         this.dataSource = dataSource;
+        DataSourceTransactionManager transactionManager = new DataSourceTransactionManager(dataSource);
+        transactionManager.setRollbackOnCommitFailure(true);
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
     protected String toJson(Object value) {
@@ -45,26 +49,26 @@ public abstract class MySqlBaseDAO {
         }
     }
 
-    protected <R> R getWithTransaction(TransactionalFunction<R> function) {
-        try (Connection tx = dataSource.getConnection()) {
-            boolean previousAutoCommit = tx.getAutoCommit();
-            tx.setAutoCommit(false);
-            try {
-                R result = function.apply(tx);
-                tx.commit();
-                return result;
-            } catch (Throwable th) {
-                tx.rollback();
-                if (th instanceof RuntimeException runtime) {
-                    throw runtime;
-                }
-                throw new IllegalStateException(th.getMessage(), th);
-            } finally {
-                tx.setAutoCommit(previousAutoCommit);
-            }
-        } catch (SQLException ex) {
+    protected <T> T readValue(String json, TypeReference<T> typeReference) {
+        try {
+            return objectMapper.readValue(json, typeReference);
+        } catch (IOException ex) {
             throw new IllegalStateException(ex.getMessage(), ex);
         }
+    }
+
+    protected <R> R getWithTransaction(TransactionalFunction<R> function) {
+        // 使用同一数据源的执行记录和索引共享事务连接。
+        return transactions.execute(status -> {
+            Connection tx = DataSourceUtils.getConnection(dataSource);
+            try {
+                return function.apply(tx);
+            } catch (SQLException ex) {
+                throw new IllegalStateException(ex.getMessage(), ex);
+            } finally {
+                DataSourceUtils.releaseConnection(tx, dataSource);
+            }
+        });
     }
 
     protected void withTransaction(Consumer<Connection> consumer) {

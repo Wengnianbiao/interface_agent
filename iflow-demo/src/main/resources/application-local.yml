@@ -14,8 +14,10 @@ spring:
       connection-test-query: select 1
       auto-commit: false
 
-agent:
+iflow:
   repository:
-    vendor: mysql
+    type: mysql
+
+agent:
   rest:
     enabled: true

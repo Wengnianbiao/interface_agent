@@ -1,19 +1,21 @@
-package com.helianhealth.iflow.persistence.mysql.util;
+package com.helianhealth.iflow.persistence.common.jdbc;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * SQL 查询封装：按序绑定参数，并支持 JSON 列读写。
+ * SQL 查询封装：按序绑定参数，并支持 JSON 与 CLOB 列读写。
  */
 public class Query implements AutoCloseable {
 
@@ -46,14 +48,14 @@ public class Query implements AutoCloseable {
 
     public Query addParameter(Integer value) {
         if (value == null) {
-            return addParameterInternal((ps, idx) -> ps.setObject(idx, null));
+            return addParameterInternal((ps, idx) -> ps.setNull(idx, Types.INTEGER));
         }
         return addParameter(value.intValue());
     }
 
     public Query addParameter(Long value) {
         if (value == null) {
-            return addParameterInternal((ps, idx) -> ps.setObject(idx, null));
+            return addParameterInternal((ps, idx) -> ps.setNull(idx, Types.BIGINT));
         }
         return addParameter(value.longValue());
     }
@@ -64,13 +66,31 @@ public class Query implements AutoCloseable {
 
     public Query addParameter(Boolean value) {
         if (value == null) {
-            return addParameterInternal((ps, idx) -> ps.setObject(idx, null));
+            return addParameterInternal((ps, idx) -> ps.setNull(idx, Types.BOOLEAN));
         }
         return addParameter(value.booleanValue());
     }
 
+    public Query addClobParameter(String value) {
+        return addParameterInternal((ps, idx) -> {
+            if (value == null) {
+                ps.setNull(idx, Types.CLOB);
+            } else {
+                ps.setClob(idx, new StringReader(value));
+            }
+        });
+    }
+
     public Query addJsonParameter(Object value) {
         return addParameter(toJson(value));
+    }
+
+    public Query addJsonClobParameter(Object value) {
+        return addClobParameter(toJson(value));
+    }
+
+    public Query addObjectParameter(Object value, int sqlType) {
+        return addParameterInternal((ps, idx) -> ps.setObject(idx, value, sqlType));
     }
 
     public boolean exists() {

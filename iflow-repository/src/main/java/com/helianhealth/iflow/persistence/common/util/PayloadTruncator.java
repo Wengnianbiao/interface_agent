@@ -1,4 +1,4 @@
-package com.helianhealth.iflow.persistence.mysql.dao;
+package com.helianhealth.iflow.persistence.common.util;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -17,20 +17,20 @@ import java.util.Map;
  * 仅供执行记录落库使用：把超过字符上限的 JSON 值按字段截断，保留对象和数组结构。
  * 不修改传入的容器或其嵌套数据。
  */
-final class PayloadTruncator {
+public final class PayloadTruncator {
 
-    static final int MAX_CHARS = 1_000_000;
+    public static final int MAX_CHARS = 1_000_000;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PayloadTruncator.class);
 
     private final ObjectMapper objectMapper;
     private final int maxChars;
 
-    PayloadTruncator(ObjectMapper objectMapper) {
+    public PayloadTruncator(ObjectMapper objectMapper) {
         this(objectMapper, MAX_CHARS);
     }
 
-    PayloadTruncator(ObjectMapper objectMapper, int maxChars) {
+    public PayloadTruncator(ObjectMapper objectMapper, int maxChars) {
         if (maxChars < 2) {
             throw new IllegalArgumentException("maxChars must be at least 2");
         }
@@ -38,7 +38,7 @@ final class PayloadTruncator {
         this.maxChars = maxChars;
     }
 
-    Object truncate(String label, Object value) {
+    public Object truncate(String label, Object value) {
         if (value == null) {
             return null;
         }

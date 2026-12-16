@@ -1,4 +1,4 @@
-package com.helianhealth.iflow.persistence.mysql.dao;
+package com.helianhealth.iflow.persistence.common.util;
 
 import org.junit.jupiter.api.Test;
 
@@ -50,20 +50,6 @@ class ExecutionPayloadCodecTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> codec.decode(ExecutionPayloadCodec.PREFIX + Base64.getEncoder().encodeToString(new byte[] {1, 2, 3})));
-    }
-
-    @Test
-    void largeExecutionWriteUsesOceanBaseQueryTimeoutHint() {
-        assertEquals(
-                "UPDATE task SET json_data = ?",
-                MySqlExecutionDAO.withLargeWriteHint("UPDATE task SET json_data = ?", "abc", 4));
-        assertEquals(
-                "UPDATE /*+ QUERY_TIMEOUT(180000000) */ task SET json_data = ?",
-                MySqlExecutionDAO.withLargeWriteHint("UPDATE task SET json_data = ?", "中文", 4));
-        assertEquals(
-                "INSERT /*+ QUERY_TIMEOUT(180000000) */ INTO task (task_id, json_data) VALUES (?, ?)",
-                MySqlExecutionDAO.withLargeWriteHint(
-                        "INSERT INTO task (task_id, json_data) VALUES (?, ?)", "中文", 4));
     }
 
     @Test

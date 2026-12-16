@@ -8,6 +8,7 @@ set -eu
 IMAGE_TAR="${1:-iflow-2.0.0-linux-amd64.tar.gz}"
 IMAGE_NAME="${IMAGE_NAME:-iflow:2.0.0}"
 CONTAINER_NAME="${CONTAINER_NAME:-iflow}"
+IFLOW_REPOSITORY_TYPE="${IFLOW_REPOSITORY_TYPE:-mysql}"
 MYSQL_HOST="${MYSQL_HOST:-132.147.160.230}"
 MYSQL_PORT="${MYSQL_PORT:-2881}"
 MYSQL_DB="${MYSQL_DB:-iflow}"
@@ -39,6 +40,7 @@ docker run -d \
   --add-host=localhost.localdomain:132.147.160.231 \
   --add-host=ob:132.147.160.230 \
   -e PROFILES_ACTIVE=docker \
+  -e IFLOW_REPOSITORY_TYPE="$IFLOW_REPOSITORY_TYPE" \
   -e SPRING_DATASOURCE_URL="jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT}/${MYSQL_DB}?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true" \
   -e SPRING_DATASOURCE_USERNAME="$MYSQL_USER" \
   -e SPRING_DATASOURCE_PASSWORD="$MYSQL_PASSWORD" \

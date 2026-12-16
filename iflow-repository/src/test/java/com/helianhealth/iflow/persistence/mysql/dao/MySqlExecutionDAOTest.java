@@ -1,8 +1,11 @@
 package com.helianhealth.iflow.persistence.mysql.dao;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowDef;
+import com.helianhealth.iflow.core.dao.IndexDAO;
 import com.helianhealth.iflow.core.model.TaskModel;
 import com.helianhealth.iflow.core.model.WorkflowModel;
+import com.helianhealth.iflow.persistence.common.util.ExecutionJsonSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,15 +20,19 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -47,16 +54,34 @@ class MySqlExecutionDAOTest {
     @Mock
     private ResultSet resultSet;
 
+    @Mock
+    private IndexDAO indexDAO;
+
     private MySqlExecutionDAO dao;
-    private MySqlExecutionJsonSupport jsonSupport;
+    private ExecutionJsonSupport jsonSupport;
 
     @BeforeEach
     void setUp() throws Exception {
-        when(dataSource.getConnection()).thenReturn(connection);
-        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        lenient().when(dataSource.getConnection()).thenReturn(connection);
+        lenient().when(connection.prepareStatement(anyString())).thenReturn(statement);
         lenient().when(statement.executeUpdate()).thenReturn(1);
-        dao = new MySqlExecutionDAO(dataSource);
-        jsonSupport = new MySqlExecutionJsonSupport(new com.fasterxml.jackson.databind.ObjectMapper());
+        ObjectMapper mapper = new ObjectMapper();
+        dao = new MySqlExecutionDAO(dataSource, mapper, indexDAO);
+        jsonSupport = new ExecutionJsonSupport(mapper);
+    }
+
+    @Test
+    void largeExecutionWriteUsesOceanBaseQueryTimeoutHint() {
+        assertEquals(
+                "UPDATE task SET json_data = ?",
+                MySqlExecutionDAO.withLargeWriteHint("UPDATE task SET json_data = ?", "abc", 4));
+        assertEquals(
+                "UPDATE /*+ QUERY_TIMEOUT(180000000) */ task SET json_data = ?",
+                MySqlExecutionDAO.withLargeWriteHint("UPDATE task SET json_data = ?", "中文", 4));
+        assertEquals(
+                "INSERT /*+ QUERY_TIMEOUT(180000000) */ INTO task (task_id, json_data) VALUES (?, ?)",
+                MySqlExecutionDAO.withLargeWriteHint(
+                        "INSERT INTO task (task_id, json_data) VALUES (?, ?)", "中文", 4));
     }
 
     @ParameterizedTest
@@ -140,6 +165,17 @@ class MySqlExecutionDAOTest {
     }
 
     @Test
+    void commitFailurePropagatesAndRollsBackTaskWrite() throws Exception {
+        SQLException failure = new SQLException("commit failed");
+        doThrow(failure).when(connection).commit();
+
+        var error = assertThrows(RuntimeException.class, () -> dao.updateTask(scheduledTask(TaskModel.Status.IN_PROGRESS)));
+
+        assertSame(failure, error.getCause());
+        verify(connection).rollback();
+    }
+
+    @Test
     void createTasksSkipsDuplicateScheduleKey() throws Exception {
         when(statement.executeUpdate()).thenReturn(0);
         TaskModel task = scheduledTask(TaskModel.Status.IN_PROGRESS);
@@ -147,6 +183,7 @@ class MySqlExecutionDAOTest {
         List<TaskModel> created = dao.createTasks(List.of(task));
 
         assertTrue(created.isEmpty());
+        verify(indexDAO, never()).indexTask(task);
         verify(connection, times(1)).prepareStatement(contains("task_scheduled"));
         verify(connection, never()).prepareStatement(contains("INSERT INTO task (task_id, json_data)"));
     }

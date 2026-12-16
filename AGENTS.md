@@ -81,7 +81,7 @@ pnpm test:executions   # 执行搜索 / 任务索引变更
 pnpm build
 ```
 
-数据库初始化脚本位于 `docs/init_mysql/`，启动与接入说明见 [README](README.md)。
+数据库初始化脚本按方言放在 `docs/init_*/`，各厂商对应的脚本、驱动与启动配置见 [README](README.md)。
 演示应用的源码、配置和 POM 均纳入版本控制。在 IDEA 中启用 Maven 的 `demo` profile 并重新加载项目，即可运行或调试其主类；这与 Spring profile 相互独立。Docker 脚本也是显式启用演示应用构建的入口。
 后端行为变更需运行相关模块测试。UI 变更还需遵循 `iflow-ui/AGENTS.md` 中的浏览器验证和检查要求。仅修改文档时，检查差异和链接即可，无需完整构建应用。
 

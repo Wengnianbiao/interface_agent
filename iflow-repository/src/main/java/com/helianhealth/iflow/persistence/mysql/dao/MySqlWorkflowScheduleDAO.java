@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowSchedule;
 import com.helianhealth.iflow.common.domain.run.StartWorkflowRequest;
+import com.helianhealth.iflow.persistence.common.jdbc.JdbcBaseDAO;
 import com.helianhealth.iflow.scheduler.dao.WorkflowScheduleDAO;
 
 import javax.sql.DataSource;
@@ -18,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-public class MySqlWorkflowScheduleDAO extends MySqlBaseDAO implements WorkflowScheduleDAO {
+public class MySqlWorkflowScheduleDAO extends JdbcBaseDAO implements WorkflowScheduleDAO {
 
     private static final String SELECT_SCHEDULE =
             "SELECT name, display_name, cron_expression, zone_id, enabled, workflow_route, workflow_version, "
@@ -64,9 +65,13 @@ public class MySqlWorkflowScheduleDAO extends MySqlBaseDAO implements WorkflowSc
 
     @Override
     public List<WorkflowSchedule> findDue(Instant now, int limit) {
+        if (limit <= 0) {
+            return List.of();
+        }
         return queryWithTransaction(
-                SELECT_SCHEDULE + " WHERE enabled = TRUE AND next_run_at <= ? ORDER BY next_run_at, name LIMIT ?",
-                q -> q.addParameter(now.toEpochMilli()).addParameter(limit).executeAndFetch(this::readSchedules));
+                SELECT_SCHEDULE + " WHERE enabled = TRUE AND next_run_at <= ? ORDER BY next_run_at, name LIMIT "
+                        + limit + " OFFSET 0",
+                q -> q.addParameter(now.toEpochMilli()).executeAndFetch(this::readSchedules));
     }
 
     @Override
@@ -145,14 +150,15 @@ public class MySqlWorkflowScheduleDAO extends MySqlBaseDAO implements WorkflowSc
     }
 
     private WorkflowSchedule readSchedule(ResultSet rs) throws SQLException {
-        Long nextRunAt = rs.getObject("next_run_at", Long.class);
+        Number nextRunAt = (Number) rs.getObject("next_run_at");
+        Number version = (Number) rs.getObject("workflow_version");
         return new WorkflowSchedule(
                 rs.getString("name"), rs.getString("display_name"), rs.getString("cron_expression"),
                 rs.getString("zone_id"), rs.getBoolean("enabled"),
                 new StartWorkflowRequest(
-                        rs.getString("workflow_route"), rs.getObject("workflow_version", Integer.class),
+                        rs.getString("workflow_route"), version == null ? null : version.intValue(),
                         readInput(rs.getString("input_json"))),
-                nextRunAt == null ? null : Instant.ofEpochMilli(nextRunAt));
+                nextRunAt == null ? null : Instant.ofEpochMilli(nextRunAt.longValue()));
     }
 
     private Map<String, Object> readInput(String json) {
@@ -186,7 +192,8 @@ public class MySqlWorkflowScheduleDAO extends MySqlBaseDAO implements WorkflowSc
 
     private static boolean duplicateKey(SQLException ex) {
         String state = ex.getSQLState();
-        if (ex.getErrorCode() == 1062 || "23000".equals(state) || "23505".equals(state)) {
+        int code = ex.getErrorCode();
+        if ("23505".equals(state) || code == 1062) {
             return true;
         }
         String message = ex.getMessage();

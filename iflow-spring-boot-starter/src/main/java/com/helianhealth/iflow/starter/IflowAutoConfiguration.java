@@ -7,7 +7,12 @@ import com.helianhealth.iflow.common.utils.SpringContextHolder;
 import com.helianhealth.iflow.core.config.IflowCoreConfiguration;
 import com.helianhealth.iflow.core.execution.script.ScriptEvaluator;
 import com.helianhealth.iflow.gateway.rest.GatewayConfiguration;
+import com.helianhealth.iflow.persistence.kingbase.config.KingbaseRepositoryConfiguration;
 import com.helianhealth.iflow.persistence.mysql.config.MySqlRepositoryConfiguration;
+import com.helianhealth.iflow.persistence.opengauss.config.OpenGaussRepositoryConfiguration;
+import com.helianhealth.iflow.persistence.oracle.config.OracleRepositoryConfiguration;
+import com.helianhealth.iflow.persistence.postgres.config.PostgresRepositoryConfiguration;
+import com.helianhealth.iflow.persistence.sqlserver.config.SqlServerRepositoryConfiguration;
 import com.helianhealth.iflow.scheduler.WorkflowScheduleConfiguration;
 import com.helianhealth.iflow.tasks.http.HttpTask;
 import com.helianhealth.iflow.tasks.http.providers.DefaultRestTemplateProvider;
@@ -39,8 +44,10 @@ import java.time.Duration;
 /** iFlow Starter 入口；宿主无需扫描 iFlow 包或导入内部配置。 */
 @AutoConfiguration(after = {DataSourceAutoConfiguration.class, JacksonAutoConfiguration.class})
 @ConditionalOnProperty(prefix = "iflow", name = "enabled", havingValue = "true", matchIfMissing = true)
-@Import({IflowCoreConfiguration.class, MySqlRepositoryConfiguration.class,
-        GatewayConfiguration.class, WorkflowScheduleConfiguration.class, McpServerConfiguration.class})
+@Import({IflowCoreConfiguration.class, MySqlRepositoryConfiguration.class, PostgresRepositoryConfiguration.class,
+        OracleRepositoryConfiguration.class, SqlServerRepositoryConfiguration.class, OpenGaussRepositoryConfiguration.class,
+        KingbaseRepositoryConfiguration.class, GatewayConfiguration.class, WorkflowScheduleConfiguration.class,
+        McpServerConfiguration.class})
 public class IflowAutoConfiguration {
 
     @Bean

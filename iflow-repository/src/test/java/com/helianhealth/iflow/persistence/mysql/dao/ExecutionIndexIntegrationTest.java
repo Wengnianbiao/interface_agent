@@ -7,6 +7,8 @@ import com.helianhealth.iflow.common.domain.statistics.ExecutionStatistics;
 import com.helianhealth.iflow.common.domain.run.ExecutionSearch;
 import com.helianhealth.iflow.core.config.IflowCoreConfiguration;
 import com.helianhealth.iflow.core.dal.ExecutionDAOFacade;
+import com.helianhealth.iflow.core.dao.ExecutionDAO;
+import com.helianhealth.iflow.core.dao.IndexDAO;
 import com.helianhealth.iflow.core.execution.StartWorkflowInput;
 import com.helianhealth.iflow.core.execution.WorkflowExecutor;
 import com.helianhealth.iflow.core.execution.script.ScriptEvaluator;
@@ -17,6 +19,7 @@ import com.helianhealth.iflow.core.model.TaskModel;
 import com.helianhealth.iflow.core.model.WorkflowModel;
 import com.helianhealth.iflow.core.service.MetadataService;
 import com.helianhealth.iflow.core.utils.ParametersUtils;
+import com.helianhealth.iflow.persistence.mysql.config.MySqlRepositoryConfiguration;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +31,6 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
 import java.util.Map;
 import java.util.Set;
 import java.util.List;
@@ -37,11 +39,14 @@ import java.time.Duration;
 import java.time.ZonedDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 class ExecutionIndexIntegrationTest {
     private JdbcDataSource dataSource;
-    private MySqlIndexDAO statistics;
-    private MySqlExecutionDAO executions;
+    private IndexDAO statistics;
+    private ExecutionDAO executions;
     private final ObjectMapper mapper = new ObjectMapper();
 
     @BeforeEach
@@ -188,11 +193,11 @@ class ExecutionIndexIntegrationTest {
         try (var context = new AnnotationConfigApplicationContext()) {
             context.getDefaultListableBeanFactory().setAllowCircularReferences(false);
             context.getEnvironment().getPropertySources().addFirst(
-                    new MapPropertySource("test", Map.of("agent.repository.vendor", "mysql")));
+                    new MapPropertySource("test", Map.of("iflow.repository.type", "mysql")));
             context.registerBean(DataSource.class, () -> dataSource);
             context.registerBean(ObjectMapper.class, () -> mapper);
             context.registerBean(ScriptEvaluator.class, () -> new ScriptEvaluator(List.of()));
-            context.register(MySqlExecutionDAO.class, MySqlIndexDAO.class,
+            context.register(MySqlRepositoryConfiguration.class,
                     ExecutionDAOFacade.class, ParametersUtils.class, DoWhile.class, SystemTaskRegistry.class);
             context.registerBean("customAsyncTask", WorkflowSystemTask.class,
                     () -> new WorkflowSystemTask("CUSTOM_ASYNC") {
@@ -202,8 +207,8 @@ class ExecutionIndexIntegrationTest {
 
             assertSame(context.getBean(DoWhile.class),
                     context.getBean(SystemTaskRegistry.class).get("DO_WHILE"));
-            var executionDAO = context.getBean(MySqlExecutionDAO.class);
-            var statisticsDAO = context.getBean(MySqlIndexDAO.class);
+            var executionDAO = context.getBean(ExecutionDAO.class);
+            var statisticsDAO = context.getBean(IndexDAO.class);
             executionDAO.createWorkflow(workflow("wiring", "wiring", WorkflowModel.Status.RUNNING, 100, 0));
             executionDAO.createTasks(java.util.List.of(
                     task("loop", "wiring", "wiring", "DO_WHILE", "loop",
@@ -313,6 +318,46 @@ class ExecutionIndexIntegrationTest {
     }
 
     @Test
+    void failureAfterIndexWriteRollsBackBothWorkflowAndIndex() throws Exception {
+        try (var tx = dataSource.getConnection(); var sql = tx.createStatement()) {
+            sql.execute("DROP TABLE workflow_pending");
+        }
+        var model = workflow("pending-failure", "a", WorkflowModel.Status.RUNNING, 100, 0);
+        assertThrows(IllegalStateException.class, () -> executions.createWorkflow(model));
+        assertNull(executions.getWorkflow(model.getWorkflowId()));
+        assertEquals(0, statistics.workflows(query(false, "totalCount", 1, 20)).total());
+    }
+
+    @Test
+    void hostCanReplaceJustTheIndexForWorkflowAndTaskWrites() {
+        var index = mock(IndexDAO.class);
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(
+                    new MapPropertySource("test", Map.of("iflow.repository.type", "mysql")));
+            context.registerBean(DataSource.class, () -> dataSource);
+            context.registerBean(ObjectMapper.class, () -> mapper);
+            context.registerBean(IndexDAO.class, () -> index);
+            context.register(MySqlRepositoryConfiguration.class);
+            context.refresh();
+
+            var dao = context.getBean(ExecutionDAO.class);
+            var model = workflow("custom-index", "a", WorkflowModel.Status.RUNNING, 100, 0);
+            var task = task("t1", model.getWorkflowId(), "a", "HTTP", "call", TaskModel.Status.SCHEDULED, 100, 0);
+            dao.createWorkflow(model);
+            dao.updateWorkflow(model);
+            dao.createTasks(List.of(task));
+            dao.updateTask(task);
+            assertTrue(dao.removeTask(task.getTaskId()));
+            dao.removeWorkflow(model.getWorkflowId());
+
+            verify(index, times(2)).indexWorkflow(model);
+            verify(index, times(2)).indexTask(task);
+            verify(index).removeTask(task.getTaskId());
+            verify(index).removeWorkflow(model.getWorkflowId());
+        }
+    }
+
+    @Test
     void workflowSearchCombinesFiltersAndPaginatesInDatabaseWithoutReadingPayloads() throws Exception {
         var first = workflow("first", "a", WorkflowModel.Status.COMPLETED, 10, 20);
         first.setCorrelationId("order"); first.setReasonForInCompletion("诊断信息");
@@ -404,11 +449,10 @@ class ExecutionIndexIntegrationTest {
             String field, String initialKeyword, String expectedKeyword, WorkflowModel.Status expectedStatus) {
         try (var context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "agent.repository.vendor", "mysql", "iflow.workflow-execution.sweeper.enabled", false)));
+                    "iflow.repository.type", "mysql", "iflow.workflow-execution.sweeper.enabled", false)));
             context.registerBean(DataSource.class, () -> dataSource);
             context.registerBean(ObjectMapper.class, () -> mapper);
-            context.register(IflowCoreConfiguration.class, MySqlExecutionDAO.class,
-                    MySqlIndexDAO.class, MySqlMetadataDAO.class);
+            context.register(IflowCoreConfiguration.class, MySqlRepositoryConfiguration.class);
             context.refresh();
 
             var lookup = WorkflowTask.builder().name("lookup").taskReferenceName("lookup").type("INLINE")
@@ -478,12 +522,12 @@ class ExecutionIndexIntegrationTest {
         return new ExecutionStatistics.Query(0, Long.MAX_VALUE, "", async, sort, true, page, size);
     }
 
-    private void save(WorkflowModel model) throws Exception {
-        try (Connection tx = dataSource.getConnection()) { statistics.indexWorkflow(tx, model); }
+    private void save(WorkflowModel model) {
+        statistics.indexWorkflow(model);
     }
 
-    private void save(TaskModel model) throws Exception {
-        try (Connection tx = dataSource.getConnection()) { statistics.indexTask(tx, model); }
+    private void save(TaskModel model) {
+        statistics.indexTask(model);
     }
 
     private WorkflowModel workflow(String id, String route, WorkflowModel.Status status, long start, long end) {

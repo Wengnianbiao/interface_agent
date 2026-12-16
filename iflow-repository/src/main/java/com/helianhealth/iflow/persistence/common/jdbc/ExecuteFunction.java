@@ -1,4 +1,4 @@
-package com.helianhealth.iflow.persistence.mysql.util;
+package com.helianhealth.iflow.persistence.common.jdbc;
 
 import java.sql.SQLException;
 

@@ -2,12 +2,13 @@ package com.helianhealth.iflow.persistence.mysql.dao;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.helianhealth.iflow.core.dao.ExecutionDAO;
+import com.helianhealth.iflow.core.dao.IndexDAO;
 import com.helianhealth.iflow.core.model.TaskModel;
 import com.helianhealth.iflow.core.model.WorkflowModel;
-import com.helianhealth.iflow.persistence.mysql.config.ConditionalOnMySqlRepository;
-import com.helianhealth.iflow.persistence.mysql.util.Query;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Repository;
+import com.helianhealth.iflow.persistence.common.jdbc.JdbcBaseDAO;
+import com.helianhealth.iflow.persistence.common.jdbc.Query;
+import com.helianhealth.iflow.persistence.common.util.ExecutionJsonSupport;
+import com.helianhealth.iflow.persistence.common.util.ExecutionPayloadCodec;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -24,41 +25,34 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
-@Repository
-@ConditionalOnMySqlRepository
-public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
+public class MySqlExecutionDAO extends JdbcBaseDAO implements ExecutionDAO {
 
     /** 压缩后仍很大的写入。12MB 以上在当前 OceanBase 上大约要 1 分钟，默认 10 秒会失败。 */
     private static final long LARGE_WRITE_TIMEOUT_MICROS = 180_000_000L;
 
     private static final String WORKFLOW_COLUMNS =
             "id, workflow_id, correlation_id, json_data";
-
     private static final String TASK_COLUMNS =
             "id, task_id, json_data";
     private static final String ALIASED_TASK_COLUMNS =
             "t.id, t.task_id, t.json_data";
 
-    private final MySqlExecutionJsonSupport jsonSupport;
-    private final MySqlIndexDAO indexDAO;
+    private static final String INSERT_SCHEDULED_TASK_SQL =
+            "INSERT IGNORE INTO task_scheduled (workflow_id, task_key, task_id) VALUES (?, ?, ?)";
+    private static final String INSERT_WORKFLOW_TASK_SQL =
+            "INSERT IGNORE INTO workflow_to_task (workflow_id, task_id) VALUES (?, ?)";
+    private static final String INSERT_PENDING_WORKFLOW_SQL =
+            "INSERT IGNORE INTO workflow_pending (workflow_type, workflow_id) VALUES (?, ?)";
+    private static final String INSERT_PENDING_TASK_SQL =
+            "INSERT IGNORE INTO task_in_progress (task_def_name, task_id, workflow_id) VALUES (?, ?, ?)";
 
-    @Autowired
-    public MySqlExecutionDAO(
-            DataSource dataSource,
-            ObjectMapper objectMapper,
-            MySqlIndexDAO indexDAO) {
+    private final ExecutionJsonSupport jsonSupport;
+    private final IndexDAO indexDAO;
+
+    public MySqlExecutionDAO(DataSource dataSource, ObjectMapper objectMapper, IndexDAO indexDAO) {
         super(objectMapper, dataSource);
-        this.jsonSupport = new MySqlExecutionJsonSupport(objectMapper);
+        this.jsonSupport = new ExecutionJsonSupport(objectMapper);
         this.indexDAO = indexDAO;
-    }
-
-    public MySqlExecutionDAO(DataSource dataSource, ObjectMapper objectMapper) {
-        this(dataSource, objectMapper, new MySqlIndexDAO(dataSource, objectMapper,
-                new com.helianhealth.iflow.core.execution.tasks.SystemTaskRegistry(java.util.Set.of())));
-    }
-
-    MySqlExecutionDAO(DataSource dataSource) {
-        this(dataSource, new ObjectMapper());
     }
 
     @Override
@@ -78,7 +72,7 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
                                 insertTaskScheduled(
                                         tx,
                                         task.getWorkflowInstanceId(),
-                                        MySqlExecutionJsonSupport.taskKey(task),
+                                        ExecutionJsonSupport.taskKey(task),
                                         task.getTaskId());
                         if (scheduled == 0) {
                             continue;
@@ -97,7 +91,7 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
                         refreshTerminalTaskEndTime(task, now);
 
                         insertTaskInstance(tx, task);
-                        indexDAO.indexTask(tx, task);
+                        indexDAO.indexTask(task);
                         insertWorkflowToTask(tx, task.getWorkflowInstanceId(), task.getTaskId());
                         syncTaskInProgress(tx, task);
                         created.add(task);
@@ -114,7 +108,7 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
                     task.setUpdateTime(now);
                     refreshTerminalTaskEndTime(task, now);
                     updateTaskInstance(tx, task);
-                    indexDAO.indexTask(tx, task);
+                    indexDAO.indexTask(task);
                     syncTaskInProgress(tx, task);
                     return null;
                 });
@@ -154,7 +148,7 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
                 tx -> {
                     deleteTaskInProgress(tx, taskId);
                     boolean removed = deleteTaskInstance(tx, taskId) > 0;
-                    indexDAO.removeTask(tx, taskId);
+                    indexDAO.removeTask(taskId);
                     return removed;
                 });
     }
@@ -219,7 +213,7 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
                     refreshTerminalWorkflowEndTime(workflow, now);
 
                     insertWorkflowInstance(tx, workflow);
-                    indexDAO.indexWorkflow(tx, workflow);
+                    indexDAO.indexWorkflow(workflow);
                     if (workflow.getStatus() == WorkflowModel.Status.RUNNING) {
                         insertWorkflowPending(
                                 tx,
@@ -240,7 +234,7 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
                     refreshTerminalWorkflowEndTime(workflow, now);
 
                     updateWorkflowInstance(tx, workflow);
-                    indexDAO.indexWorkflow(tx, workflow);
+                    indexDAO.indexWorkflow(workflow);
                     if (workflow.getStatus() != null && workflow.getStatus().isTerminal()) {
                         deleteWorkflowPending(tx, workflow.getWorkflowId());
                     } else if (workflow.getStatus() == WorkflowModel.Status.RUNNING) {
@@ -256,15 +250,7 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
 
     @Override
     public WorkflowModel getWorkflow(String workflowId) {
-        return getWithTransaction(
-                tx -> {
-                    WorkflowModel workflow = selectWorkflowInstance(tx, workflowId);
-                    if (workflow == null) {
-                        return null;
-                    }
-
-                    return workflow;
-                });
+        return getWithTransaction(tx -> selectWorkflowInstance(tx, workflowId));
     }
 
     @Override
@@ -292,7 +278,7 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
                         deleteTaskInstance(tx, task.getTaskId());
                     }
                     boolean removed = deleteWorkflowInstance(tx, workflowId) > 0;
-                    indexDAO.removeWorkflow(tx, workflowId);
+                    indexDAO.removeWorkflow(workflowId);
                     return removed;
                 });
     }
@@ -400,7 +386,8 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
                 tx,
                 withLargeWriteHint(
                         "INSERT INTO workflow (workflow_id, correlation_id, json_data) VALUES (?, ?, ?)",
-                        payload),
+                        payload,
+                        ExecutionPayloadCodec.LARGE_WRITE_BYTES),
                 q ->
                         q.addParameter(workflow.getWorkflowId())
                                 .addParameter(workflow.getCorrelationId())
@@ -414,7 +401,8 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
                 withLargeWriteHint(
                         "UPDATE workflow SET correlation_id = ?, json_data = ?, modified_on = CURRENT_TIMESTAMP "
                                 + "WHERE workflow_id = ?",
-                        payload),
+                        payload,
+                        ExecutionPayloadCodec.LARGE_WRITE_BYTES),
                 q ->
                         q.addParameter(workflow.getCorrelationId())
                                 .addParameter(payload)
@@ -445,7 +433,10 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
         String payload = jsonSupport.toTaskPayload(task);
         executeUpdate(
                 tx,
-                withLargeWriteHint("INSERT INTO task (task_id, json_data) VALUES (?, ?)", payload),
+                withLargeWriteHint(
+                        "INSERT INTO task (task_id, json_data) VALUES (?, ?)",
+                        payload,
+                        ExecutionPayloadCodec.LARGE_WRITE_BYTES),
                 q -> q.addParameter(task.getTaskId()).addParameter(payload));
     }
 
@@ -455,15 +446,12 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
                 tx,
                 withLargeWriteHint(
                         "UPDATE task SET json_data = ?, modified_on = CURRENT_TIMESTAMP WHERE task_id = ?",
-                        payload),
+                        payload,
+                        ExecutionPayloadCodec.LARGE_WRITE_BYTES),
                 q -> q.addParameter(payload).addParameter(task.getTaskId()));
     }
 
-    static String withLargeWriteHint(String sql, String payload) {
-        return withLargeWriteHint(sql, payload, ExecutionPayloadCodec.LARGE_WRITE_BYTES);
-    }
-
-    static String withLargeWriteHint(String sql, String payload, int thresholdBytes) {
+    public static String withLargeWriteHint(String sql, String payload, int thresholdBytes) {
         if (ExecutionPayloadCodec.utf8ByteLength(payload) < thresholdBytes) {
             return sql;
         }
@@ -492,6 +480,14 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
     }
 
     private List<TaskModel> selectTasksByIds(Connection tx, List<String> taskIds) {
+        List<TaskModel> tasks = new ArrayList<>();
+        for (int start = 0; start < taskIds.size(); start += 1000) {
+            tasks.addAll(selectTaskBatch(tx, taskIds.subList(start, Math.min(start + 1000, taskIds.size()))));
+        }
+        return tasks;
+    }
+
+    private List<TaskModel> selectTaskBatch(Connection tx, List<String> taskIds) {
         String placeholders = taskIds.stream().map(ignored -> "?").collect(Collectors.joining(", "));
         return query(
                 tx,
@@ -508,14 +504,14 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
             Connection tx, String workflowId, String taskKey, String taskId) {
         return executeUpdate(
                 tx,
-                "INSERT IGNORE INTO task_scheduled (workflow_id, task_key, task_id) VALUES (?, ?, ?)",
+                INSERT_SCHEDULED_TASK_SQL,
                 q -> q.addParameter(workflowId).addParameter(taskKey).addParameter(taskId));
     }
 
     private void insertWorkflowToTask(Connection tx, String workflowId, String taskId) {
         executeUpdate(
                 tx,
-                "INSERT IGNORE INTO workflow_to_task (workflow_id, task_id) VALUES (?, ?)",
+                INSERT_WORKFLOW_TASK_SQL,
                 q -> q.addParameter(workflowId).addParameter(taskId));
     }
 
@@ -530,7 +526,7 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
             Connection tx, String workflowRoute, int version, String workflowId) {
         executeUpdate(
                 tx,
-                "INSERT IGNORE INTO workflow_pending (workflow_type, workflow_id) VALUES (?, ?)",
+                INSERT_PENDING_WORKFLOW_SQL,
                 q -> q.addParameter(workflowRoute).addParameter(workflowId));
     }
 
@@ -544,8 +540,7 @@ public class MySqlExecutionDAO extends MySqlBaseDAO implements ExecutionDAO {
     private void insertTaskInProgress(Connection tx, TaskModel task) {
         executeUpdate(
                 tx,
-                "INSERT IGNORE INTO task_in_progress (task_def_name, task_id, workflow_id) "
-                        + "VALUES (?, ?, ?)",
+                INSERT_PENDING_TASK_SQL,
                 q ->
                         q.addParameter(task.getTaskDefName())
                                 .addParameter(task.getTaskId())

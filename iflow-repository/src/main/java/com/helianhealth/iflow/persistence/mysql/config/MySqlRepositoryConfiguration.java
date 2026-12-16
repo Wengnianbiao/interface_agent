@@ -19,14 +19,16 @@ import org.springframework.context.annotation.Configuration;
 import javax.sql.DataSource;
 
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnMySqlRepository
+@ConditionalOnProperty(prefix = "iflow.repository", name = "type", havingValue = "mysql")
 public class MySqlRepositoryConfiguration {
 
     @Bean
-    @ConditionalOnProperty(name = {"iflow.enabled", "iflow.scheduler.enabled"}, havingValue = "true", matchIfMissing = true)
-    @ConditionalOnMissingBean(WorkflowScheduleDAO.class)
-    public MySqlWorkflowScheduleDAO mySqlWorkflowScheduleDAO(DataSource dataSource, ObjectMapper objectMapper) {
-        return new MySqlWorkflowScheduleDAO(dataSource, objectMapper);
+    @ConditionalOnMissingBean(ExecutionDAO.class)
+    public MySqlExecutionDAO mySqlExecutionDAO(
+            DataSource dataSource,
+            ObjectMapper objectMapper,
+            IndexDAO indexDAO) {
+        return new MySqlExecutionDAO(dataSource, objectMapper, indexDAO);
     }
 
     @Bean
@@ -36,16 +38,18 @@ public class MySqlRepositoryConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean(ExecutionDAO.class)
-    public MySqlExecutionDAO mySqlExecutionDAO(
-            DataSource dataSource, ObjectMapper objectMapper, MySqlIndexDAO indexDAO) {
-        return new MySqlExecutionDAO(dataSource, objectMapper, indexDAO);
+    @ConditionalOnMissingBean(IndexDAO.class)
+    public MySqlIndexDAO mySqlIndexDAO(
+            DataSource dataSource,
+            ObjectMapper objectMapper,
+            ObjectProvider<SystemTaskRegistry> registryProvider) {
+        return new MySqlIndexDAO(dataSource, objectMapper, registryProvider);
     }
 
     @Bean
-    @ConditionalOnMissingBean(IndexDAO.class)
-    public MySqlIndexDAO mySqlIndexDAO(DataSource dataSource, ObjectMapper objectMapper,
-            ObjectProvider<SystemTaskRegistry> registryProvider) {
-        return new MySqlIndexDAO(dataSource, objectMapper, registryProvider);
+    @ConditionalOnProperty(name = {"iflow.enabled", "iflow.scheduler.enabled"}, havingValue = "true", matchIfMissing = true)
+    @ConditionalOnMissingBean(WorkflowScheduleDAO.class)
+    public MySqlWorkflowScheduleDAO mySqlWorkflowScheduleDAO(DataSource dataSource, ObjectMapper objectMapper) {
+        return new MySqlWorkflowScheduleDAO(dataSource, objectMapper);
     }
 }

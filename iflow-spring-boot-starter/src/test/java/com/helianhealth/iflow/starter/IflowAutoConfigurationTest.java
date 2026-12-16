@@ -26,10 +26,30 @@ import com.helianhealth.iflow.core.model.TaskModel;
 import com.helianhealth.iflow.core.model.WorkflowModel;
 import com.helianhealth.iflow.core.queue.ExecutionQueue;
 import com.helianhealth.iflow.gateway.rest.OpenApiController;
+import com.helianhealth.iflow.persistence.kingbase.dao.KingbaseExecutionDAO;
+import com.helianhealth.iflow.persistence.kingbase.dao.KingbaseIndexDAO;
+import com.helianhealth.iflow.persistence.kingbase.dao.KingbaseMetadataDAO;
+import com.helianhealth.iflow.persistence.kingbase.dao.KingbaseWorkflowScheduleDAO;
 import com.helianhealth.iflow.persistence.mysql.dao.MySqlExecutionDAO;
 import com.helianhealth.iflow.persistence.mysql.dao.MySqlIndexDAO;
 import com.helianhealth.iflow.persistence.mysql.dao.MySqlMetadataDAO;
 import com.helianhealth.iflow.persistence.mysql.dao.MySqlWorkflowScheduleDAO;
+import com.helianhealth.iflow.persistence.opengauss.dao.OpenGaussExecutionDAO;
+import com.helianhealth.iflow.persistence.opengauss.dao.OpenGaussIndexDAO;
+import com.helianhealth.iflow.persistence.opengauss.dao.OpenGaussMetadataDAO;
+import com.helianhealth.iflow.persistence.opengauss.dao.OpenGaussWorkflowScheduleDAO;
+import com.helianhealth.iflow.persistence.oracle.dao.OracleExecutionDAO;
+import com.helianhealth.iflow.persistence.oracle.dao.OracleIndexDAO;
+import com.helianhealth.iflow.persistence.oracle.dao.OracleMetadataDAO;
+import com.helianhealth.iflow.persistence.oracle.dao.OracleWorkflowScheduleDAO;
+import com.helianhealth.iflow.persistence.postgres.dao.PostgresExecutionDAO;
+import com.helianhealth.iflow.persistence.postgres.dao.PostgresIndexDAO;
+import com.helianhealth.iflow.persistence.postgres.dao.PostgresMetadataDAO;
+import com.helianhealth.iflow.persistence.postgres.dao.PostgresWorkflowScheduleDAO;
+import com.helianhealth.iflow.persistence.sqlserver.dao.SqlServerExecutionDAO;
+import com.helianhealth.iflow.persistence.sqlserver.dao.SqlServerIndexDAO;
+import com.helianhealth.iflow.persistence.sqlserver.dao.SqlServerMetadataDAO;
+import com.helianhealth.iflow.persistence.sqlserver.dao.SqlServerWorkflowScheduleDAO;
 import com.helianhealth.iflow.scheduler.WorkflowScheduleRunner;
 import com.helianhealth.iflow.scheduler.WorkflowScheduleService;
 import com.helianhealth.iflow.scheduler.dao.WorkflowScheduleDAO;
@@ -48,6 +68,7 @@ import org.graalvm.polyglot.proxy.ProxyExecutable;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -82,7 +103,7 @@ import static org.mockito.Mockito.when;
 class IflowAutoConfigurationTest {
 
     private static final String[] PROPERTIES = {
-            "agent.repository.vendor=mysql",
+            "iflow.repository.type=mysql",
             "spring.datasource.url=jdbc:h2:mem:starter;MODE=MySQL",
             "iflow.workflow-execution.sweeper.enabled=false",
             "iflow.workflow-execution.task-thread-count=1"
@@ -95,6 +116,98 @@ class IflowAutoConfigurationTest {
                     .setConversionService(ApplicationConversionService.getSharedInstance()))
             .withUserConfiguration(HostApplication.class)
             .withPropertyValues(PROPERTIES);
+
+    @ParameterizedTest
+    @CsvSource({
+            "mysql, MySqlExecutionDAO, MySqlMetadataDAO, MySqlIndexDAO, MySqlWorkflowScheduleDAO",
+            "postgres, PostgresExecutionDAO, PostgresMetadataDAO, PostgresIndexDAO, PostgresWorkflowScheduleDAO",
+            "postgresql, PostgresExecutionDAO, PostgresMetadataDAO, PostgresIndexDAO, PostgresWorkflowScheduleDAO",
+            "oracle, OracleExecutionDAO, OracleMetadataDAO, OracleIndexDAO, OracleWorkflowScheduleDAO",
+            "sqlserver, SqlServerExecutionDAO, SqlServerMetadataDAO, SqlServerIndexDAO, SqlServerWorkflowScheduleDAO",
+            "opengauss, OpenGaussExecutionDAO, OpenGaussMetadataDAO, OpenGaussIndexDAO, OpenGaussWorkflowScheduleDAO",
+            "kingbase, KingbaseExecutionDAO, KingbaseMetadataDAO, KingbaseIndexDAO, KingbaseWorkflowScheduleDAO"
+    })
+    void wiresRepositoryInterfacesForEachVendor(
+            String repositoryType,
+            String executionDaoName,
+            String metadataDaoName,
+            String indexDaoName,
+            String scheduleDaoName) {
+        runner.withPropertyValues("iflow.repository.type=" + repositoryType).run(context -> {
+            assertThat(context).hasNotFailed()
+                    .hasSingleBean(MetadataDAO.class)
+                    .hasSingleBean(ExecutionDAO.class)
+                    .hasSingleBean(IndexDAO.class)
+                    .hasSingleBean(WorkflowScheduleDAO.class);
+            assertThat(context.getBean(ExecutionDAO.class).getClass().getSimpleName()).isEqualTo(executionDaoName);
+            assertThat(context.getBean(MetadataDAO.class).getClass().getSimpleName()).isEqualTo(metadataDaoName);
+            assertThat(context.getBean(IndexDAO.class).getClass().getSimpleName()).isEqualTo(indexDaoName);
+            assertThat(context.getBean(WorkflowScheduleDAO.class).getClass().getSimpleName()).isEqualTo(scheduleDaoName);
+            if (!"mysql".equals(repositoryType)) {
+                assertThat(context).doesNotHaveBean(MySqlIndexDAO.class);
+            }
+        });
+    }
+
+    @Test
+    void missingRepositoryTypeAndLegacyKeyDoNotDefaultToMySql() {
+        new WebApplicationContextRunner()
+                .withAllowBeanDefinitionOverriding(false)
+                .withAllowCircularReferences(false)
+                .withInitializer(context -> context.getBeanFactory()
+                        .setConversionService(ApplicationConversionService.getSharedInstance()))
+                .withUserConfiguration(HostApplication.class)
+                .withPropertyValues(
+                        "spring.datasource.url=jdbc:h2:mem:no-repo",
+                        "iflow.workflow-execution.sweeper.enabled=false",
+                        "iflow.workflow-execution.task-thread-count=1")
+                .withBean(MetadataDAO.class, () -> mock(MetadataDAO.class))
+                .withBean(ExecutionDAO.class, () -> mock(ExecutionDAO.class))
+                .withBean(IndexDAO.class, () -> mock(IndexDAO.class))
+                .run(context -> assertThat(context).hasNotFailed()
+                        .doesNotHaveBean(MySqlExecutionDAO.class)
+                        .doesNotHaveBean(MySqlMetadataDAO.class)
+                        .doesNotHaveBean(MySqlIndexDAO.class)
+                        .doesNotHaveBean(MySqlWorkflowScheduleDAO.class)
+                        .doesNotHaveBean(PostgresExecutionDAO.class)
+                        .doesNotHaveBean(OracleExecutionDAO.class)
+                        .doesNotHaveBean(SqlServerExecutionDAO.class)
+                        .doesNotHaveBean(OpenGaussExecutionDAO.class)
+                        .doesNotHaveBean(KingbaseExecutionDAO.class));
+
+        new WebApplicationContextRunner()
+                .withAllowBeanDefinitionOverriding(false)
+                .withAllowCircularReferences(false)
+                .withInitializer(context -> context.getBeanFactory()
+                        .setConversionService(ApplicationConversionService.getSharedInstance()))
+                .withUserConfiguration(HostApplication.class)
+                .withPropertyValues(
+                        "agent.repository.vendor=mysql",
+                        "spring.datasource.url=jdbc:h2:mem:legacy-repo",
+                        "iflow.workflow-execution.sweeper.enabled=false",
+                        "iflow.workflow-execution.task-thread-count=1")
+                .withBean(MetadataDAO.class, () -> mock(MetadataDAO.class))
+                .withBean(ExecutionDAO.class, () -> mock(ExecutionDAO.class))
+                .withBean(IndexDAO.class, () -> mock(IndexDAO.class))
+                .run(context -> assertThat(context).hasNotFailed()
+                        .doesNotHaveBean(MySqlExecutionDAO.class)
+                        .doesNotHaveBean(MySqlMetadataDAO.class)
+                        .doesNotHaveBean(MySqlIndexDAO.class)
+                        .doesNotHaveBean(MySqlWorkflowScheduleDAO.class));
+    }
+
+    @Test
+    void hostCanReplaceOnlyIndexForJdbcRepository() {
+        IndexDAO index = mock(IndexDAO.class);
+        runner.withPropertyValues("iflow.repository.type=postgres")
+                .withBean(IndexDAO.class, () -> index).run(context -> {
+                    assertThat(context).hasNotFailed().hasSingleBean(IndexDAO.class)
+                            .hasSingleBean(PostgresExecutionDAO.class)
+                            .hasSingleBean(PostgresMetadataDAO.class)
+                            .hasSingleBean(PostgresWorkflowScheduleDAO.class);
+                    assertThat(context.getBean(IndexDAO.class)).isSameAs(index);
+                });
+    }
 
     @Test
     void discoversCompleteStarterWithoutScanningIflowPackages() {
@@ -252,7 +365,7 @@ class IflowAutoConfigurationTest {
 
     @Test
     void customRepositoryHostWithoutScheduleRepositoryHasNoScheduler() {
-        runner.withPropertyValues("agent.repository.vendor=custom", "iflow.scheduler.enabled=true")
+        runner.withPropertyValues("iflow.repository.type=custom", "iflow.scheduler.enabled=true")
                 .withBean(MetadataDAO.class, () -> mock(MetadataDAO.class))
                 .withBean(ExecutionDAO.class, () -> mock(ExecutionDAO.class))
                 .withBean(IndexDAO.class, () -> mock(IndexDAO.class))
@@ -266,7 +379,7 @@ class IflowAutoConfigurationTest {
 
     @Test
     void customRepositoryHostWithScheduleRepositoryHasScheduler() {
-        runner.withPropertyValues("agent.repository.vendor=custom", "iflow.scheduler.enabled=true")
+        runner.withPropertyValues("iflow.repository.type=custom", "iflow.scheduler.enabled=true")
                 .withBean(MetadataDAO.class, () -> mock(MetadataDAO.class))
                 .withBean(ExecutionDAO.class, () -> mock(ExecutionDAO.class))
                 .withBean(IndexDAO.class, () -> mock(IndexDAO.class))

@@ -25,11 +25,8 @@ public class ExecutionDAOFacade {
 
     private final ExecutionDAO executionDAO;
 
-    private final ObjectMapper objectMapper;
-
 
     public ExecutionDAOFacade(ExecutionDAO executionDAO, ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
         this.executionDAO = executionDAO;
     }
 

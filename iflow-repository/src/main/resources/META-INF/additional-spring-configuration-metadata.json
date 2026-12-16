@@ -1,0 +1,9 @@
+{
+  "properties": [
+    {
+      "name": "iflow.repository.type",
+      "type": "java.lang.String",
+      "description": "Persistence repository type: mysql, postgres, postgresql, oracle, sqlserver, opengauss, or kingbase."
+    }
+  ]
+}

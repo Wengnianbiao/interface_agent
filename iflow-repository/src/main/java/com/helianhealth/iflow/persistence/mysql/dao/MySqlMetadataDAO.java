@@ -7,8 +7,7 @@ import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowVersion;
 import com.helianhealth.iflow.common.exception.WorkFlowConfigException;
 import com.helianhealth.iflow.common.exception.WorkFlowErrorCode;
 import com.helianhealth.iflow.core.dao.MetadataDAO;
-import com.helianhealth.iflow.persistence.mysql.config.ConditionalOnMySqlRepository;
-import org.springframework.stereotype.Repository;
+import com.helianhealth.iflow.persistence.common.jdbc.JdbcBaseDAO;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -21,20 +20,15 @@ import java.util.Optional;
 
 /**
  * MySQL {@link MetadataDAO}（WorkflowDef CRUD）。
- *
- * <p>定义内容通过 {@code json_data} 序列化，审计时间统一从 {@code created_on}/{@code modified_on}
- * 回填；{@code latest_version} 指向该路由默认使用的版本。
  */
-@Repository
-@ConditionalOnMySqlRepository
-public class MySqlMetadataDAO extends MySqlBaseDAO implements MetadataDAO {
+public class MySqlMetadataDAO extends JdbcBaseDAO implements MetadataDAO {
 
-    private static final String SELECT_VERSIONS = "SELECT version, created_on, version = latest_version AS is_latest "
-            + "FROM meta_workflow_def WHERE route = ? ORDER BY version";
+    private static final String SELECT_VERSIONS =
+            "SELECT version, created_on, CASE WHEN version = latest_version THEN 1 ELSE 0 END AS is_latest "
+                    + "FROM meta_workflow_def";
+    private static final String ROUTE_VERSIONS = " WHERE route = ? ORDER BY version";
 
-    public MySqlMetadataDAO(
-            DataSource dataSource,
-            ObjectMapper objectMapper) {
+    public MySqlMetadataDAO(DataSource dataSource, ObjectMapper objectMapper) {
         super(objectMapper, dataSource);
     }
 
@@ -135,7 +129,7 @@ public class MySqlMetadataDAO extends MySqlBaseDAO implements MetadataDAO {
 
     @Override
     public List<WorkflowVersion> getWorkflowVersionDetails(String route) {
-        return queryWithTransaction(SELECT_VERSIONS, q -> q.addParameter(route).executeAndFetch(this::readVersions));
+        return queryWithTransaction(SELECT_VERSIONS + ROUTE_VERSIONS, q -> q.addParameter(route).executeAndFetch(this::readVersions));
     }
 
     @Override
@@ -186,7 +180,8 @@ public class MySqlMetadataDAO extends MySqlBaseDAO implements MetadataDAO {
     }
 
     private List<WorkflowVersion> lockVersions(Connection tx, String route) {
-        return query(tx, SELECT_VERSIONS + " FOR UPDATE", q -> q.addParameter(route).executeAndFetch(this::readVersions));
+        String sql = SELECT_VERSIONS + ROUTE_VERSIONS + " FOR UPDATE";
+        return query(tx, sql, q -> q.addParameter(route).executeAndFetch(this::readVersions));
     }
 
     private List<WorkflowVersion> readVersions(ResultSet rs) throws SQLException {

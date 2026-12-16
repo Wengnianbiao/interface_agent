@@ -1,4 +1,4 @@
-package com.helianhealth.iflow.persistence.mysql.dao;
+package com.helianhealth.iflow.persistence.common.util;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,23 +12,26 @@ import com.helianhealth.iflow.core.model.WorkflowModel;
 import java.io.IOException;
 import java.util.Map;
 
-final class MySqlExecutionJsonSupport {
+/**
+ * 工作流与任务执行记录的 JSON 序列化、截断和解压支持。
+ */
+public final class ExecutionJsonSupport {
 
     private final ObjectMapper objectMapper;
     private final ExecutionPayloadCodec payloadCodec;
     private final PayloadTruncator payloadTruncator;
 
-    MySqlExecutionJsonSupport(ObjectMapper objectMapper) {
+    public ExecutionJsonSupport(ObjectMapper objectMapper) {
         this(objectMapper, new ExecutionPayloadCodec());
     }
 
-    MySqlExecutionJsonSupport(ObjectMapper objectMapper, ExecutionPayloadCodec payloadCodec) {
+    public ExecutionJsonSupport(ObjectMapper objectMapper, ExecutionPayloadCodec payloadCodec) {
         this.objectMapper = objectMapper;
         this.payloadCodec = payloadCodec;
         this.payloadTruncator = new PayloadTruncator(objectMapper);
     }
 
-    String toWorkflowPayload(WorkflowModel workflow) {
+    public String toWorkflowPayload(WorkflowModel workflow) {
         Workflow persisted = WorkflowExecutionMapper.toWorkflowHeader(workflow);
         if (persisted != null) {
             String label = "工作流 " + persisted.getWorkflowId();
@@ -38,7 +41,7 @@ final class MySqlExecutionJsonSupport {
         return payloadCodec.encode(toJson(persisted));
     }
 
-    WorkflowModel fromWorkflowPayload(String json) {
+    public WorkflowModel fromWorkflowPayload(String json) {
         if (json == null || json.isBlank()) {
             return null;
         }
@@ -59,7 +62,7 @@ final class MySqlExecutionJsonSupport {
         }
     }
 
-    String toTaskPayload(TaskModel task) {
+    public String toTaskPayload(TaskModel task) {
         Task persisted = WorkflowExecutionMapper.toTask(task);
         if (persisted != null) {
             String label = "任务 " + persisted.getTaskId();
@@ -76,7 +79,7 @@ final class MySqlExecutionJsonSupport {
         return (Map<String, Object>) payloadTruncator.truncate(label, input);
     }
 
-    TaskModel fromTaskPayload(String json) {
+    public TaskModel fromTaskPayload(String json) {
         if (json == null || json.isBlank()) {
             return null;
         }
@@ -88,7 +91,7 @@ final class MySqlExecutionJsonSupport {
         }
     }
 
-    static String taskKey(TaskModel task) {
+    public static String taskKey(TaskModel task) {
         return task.getReferenceTaskName() + "_" + task.getRetryCount();
     }
 

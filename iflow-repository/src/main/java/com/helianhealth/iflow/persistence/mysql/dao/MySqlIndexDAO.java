@@ -1,52 +1,103 @@
 package com.helianhealth.iflow.persistence.mysql.dao;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.helianhealth.iflow.common.domain.statistics.ExecutionStatistics;
 import com.helianhealth.iflow.common.base.PageList;
 import com.helianhealth.iflow.common.domain.run.ExecutionSearch;
+import com.helianhealth.iflow.common.domain.statistics.ExecutionStatistics;
 import com.helianhealth.iflow.core.dao.IndexDAO;
 import com.helianhealth.iflow.core.execution.tasks.SystemTaskRegistry;
 import com.helianhealth.iflow.core.model.TaskModel;
 import com.helianhealth.iflow.core.model.WorkflowModel;
-import com.helianhealth.iflow.persistence.mysql.config.ConditionalOnMySqlRepository;
+import com.helianhealth.iflow.persistence.common.jdbc.JdbcBaseDAO;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Repository;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
-@Repository
-@ConditionalOnMySqlRepository
-public class MySqlIndexDAO extends MySqlBaseDAO implements IndexDAO {
+public class MySqlIndexDAO extends JdbcBaseDAO implements IndexDAO {
+
+    private static final List<String> WORKFLOW_COLUMNS = List.of(
+            "workflow_id", "workflow_route", "workflow_name", "workflow_version", "status", "terminal", "successful",
+            "start_time", "end_time", "duration_ms", "correlation_id", "update_time", "reason_for_incompletion", "failed_task_id");
+
+    private static final List<String> TASK_COLUMNS = List.of(
+            "task_id", "workflow_id", "workflow_route", "node_ref", "reference_task_name", "task_name", "task_type",
+            "async_task", "status", "terminal", "successful", "retry_count", "start_time", "end_time", "duration_ms",
+            "scheduled_time", "actual_start_time", "update_time");
+
+    private static final String WORKFLOW_UPSERT_SQL = """
+            INSERT INTO workflow_index (workflow_id, workflow_route, workflow_name, workflow_version, status, terminal, successful, start_time, end_time, duration_ms, correlation_id, update_time, reason_for_incompletion, failed_task_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                workflow_route = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(workflow_route) ELSE workflow_route END,
+                workflow_name = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(workflow_name) ELSE workflow_name END,
+                workflow_version = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(workflow_version) ELSE workflow_version END,
+                status = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(status) ELSE status END,
+                terminal = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(terminal) ELSE terminal END,
+                successful = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(successful) ELSE successful END,
+                start_time = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(start_time) ELSE start_time END,
+                end_time = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(end_time) ELSE end_time END,
+                duration_ms = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(duration_ms) ELSE duration_ms END,
+                correlation_id = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(correlation_id) ELSE correlation_id END,
+                reason_for_incompletion = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(reason_for_incompletion) ELSE reason_for_incompletion END,
+                failed_task_id = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(failed_task_id) ELSE failed_task_id END,
+                update_time = GREATEST(update_time, VALUES(update_time))
+            """;
+
+    private static final String TASK_UPSERT_SQL = """
+            INSERT INTO task_index (task_id, workflow_id, workflow_route, node_ref, reference_task_name, task_name, task_type, async_task, status, terminal, successful, retry_count, start_time, end_time, duration_ms, scheduled_time, actual_start_time, update_time)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                workflow_id = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(workflow_id) ELSE workflow_id END,
+                workflow_route = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(workflow_route) ELSE workflow_route END,
+                node_ref = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(node_ref) ELSE node_ref END,
+                reference_task_name = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(reference_task_name) ELSE reference_task_name END,
+                task_name = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(task_name) ELSE task_name END,
+                task_type = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(task_type) ELSE task_type END,
+                status = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(status) ELSE status END,
+                terminal = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(terminal) ELSE terminal END,
+                successful = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(successful) ELSE successful END,
+                retry_count = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(retry_count) ELSE retry_count END,
+                start_time = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(start_time) ELSE start_time END,
+                end_time = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(end_time) ELSE end_time END,
+                duration_ms = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(duration_ms) ELSE duration_ms END,
+                scheduled_time = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(scheduled_time) ELSE scheduled_time END,
+                actual_start_time = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(actual_start_time) ELSE actual_start_time END,
+                update_time = GREATEST(update_time, VALUES(update_time))
+            """;
+
     private static final String AGGREGATES = "COUNT(*) AS total_count, "
-            + "COALESCE(SUM(CASE WHEN s.terminal = FALSE THEN 1 ELSE 0 END), 0) AS running_count, "
-            + "COALESCE(SUM(CASE WHEN s.terminal = TRUE AND s.successful = TRUE THEN 1 ELSE 0 END), 0) AS success_count, "
-            + "COALESCE(SUM(CASE WHEN s.terminal = TRUE AND s.successful = FALSE THEN 1 ELSE 0 END), 0) AS failure_count, "
+            + "COUNT(CASE WHEN s.terminal = FALSE THEN 1 END) AS running_count, "
+            + "COUNT(CASE WHEN s.terminal = TRUE AND s.successful = TRUE THEN 1 END) AS success_count, "
+            + "COUNT(CASE WHEN s.terminal = TRUE AND s.successful = FALSE THEN 1 END) AS failure_count, "
             + "COUNT(s.duration_ms) AS duration_count, AVG(s.duration_ms) AS avg_duration_ms, "
             + "MIN(s.duration_ms) AS min_duration_ms, MAX(s.duration_ms) AS max_duration_ms";
+
     private static final Map<String, String> SORTS = Map.of(
             "totalCount", "total_count", "avgDurationMs", "avg_duration_ms",
             "minDurationMs", "min_duration_ms", "maxDurationMs", "max_duration_ms",
             "successRate", "(1.0 * success_count / NULLIF(success_count + failure_count, 0))");
+
     private final Supplier<SystemTaskRegistry> registrySupplier;
 
-    @Autowired
-    public MySqlIndexDAO(DataSource dataSource, ObjectMapper objectMapper,
+    public MySqlIndexDAO(
+            DataSource dataSource,
+            ObjectMapper objectMapper,
             ObjectProvider<SystemTaskRegistry> registryProvider) {
         super(objectMapper, dataSource);
-        // 注册中心中的 DO_WHILE 依赖执行 DAO；只在写入统计时获取，避免初始化形成闭环。
         this.registrySupplier = registryProvider::getObject;
     }
 
@@ -67,33 +118,28 @@ public class MySqlIndexDAO extends MySqlBaseDAO implements IndexDAO {
 
     @Override
     public void removeWorkflow(String workflowId) {
-        withTransaction(tx -> removeWorkflow(tx, workflowId));
+        withTransaction(tx -> {
+            execute(tx, "DELETE FROM task_index WHERE workflow_id = ?", workflowId);
+            execute(tx, "DELETE FROM workflow_index WHERE workflow_id = ?", workflowId);
+        });
     }
 
     @Override
     public void removeTask(String taskId) {
-        withTransaction(tx -> removeTask(tx, taskId));
+        withTransaction(tx -> execute(tx, "DELETE FROM task_index WHERE task_id = ?", taskId));
     }
 
-    /** 使用调用方的连接，索引与执行记录同事务提交。 */
-    void indexWorkflow(Connection tx, WorkflowModel workflow) {
+    private void indexWorkflow(Connection tx, WorkflowModel workflow) {
         var status = workflow.getStatus();
         boolean terminal = status != null && status.isTerminal();
-        String sql = "INSERT INTO workflow_index "
-                + "(workflow_id, workflow_route, workflow_name, workflow_version, status, terminal, successful, "
-                + "start_time, end_time, duration_ms, correlation_id, update_time, reason_for_incompletion, failed_task_id) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        sql += upsert("workflow_route", "workflow_name", "workflow_version", "status",
-                "terminal", "successful", "start_time", "end_time", "duration_ms", "correlation_id",
-                "update_time", "reason_for_incompletion", "failed_task_id");
-        execute(tx, sql, workflow.getWorkflowId(), workflow.getWorkflowRoute(), workflow.getWorkflowName(),
-                workflow.getWorkflowVersion(), status == null ? "UNKNOWN" : status.name(), terminal,
-                terminal && status.isSuccessful(), workflow.getStartTime(), workflow.getEndTime(),
+        writeIndex(tx, WORKFLOW_UPSERT_SQL, WORKFLOW_COLUMNS, workflow.getWorkflowId(), workflow.getWorkflowRoute(),
+                workflow.getWorkflowName(), workflow.getWorkflowVersion(), status == null ? "UNKNOWN" : status.name(),
+                terminal, terminal && status.isSuccessful(), workflow.getStartTime(), workflow.getEndTime(),
                 duration(terminal, workflow.getStartTime(), workflow.getEndTime()), workflow.getCorrelationId(),
                 workflow.getUpdateTime(), workflow.getReasonForInCompletion(), workflow.getFailedTaskId());
     }
 
-    void indexTask(Connection tx, TaskModel task) {
+    private void indexTask(Connection tx, TaskModel task) {
         var status = task.getStatus();
         boolean terminal = status != null && status.isTerminal();
         long start = task.getStartTime() > 0 ? task.getStartTime() : task.getScheduledTime();
@@ -102,32 +148,17 @@ public class MySqlIndexDAO extends MySqlBaseDAO implements IndexDAO {
             ref = task.getReferenceTaskName();
             // 只移除已知的当前轮次后缀，保留合法引用名中的双下划线。
             String suffix = "__" + task.getIteration();
-            if (task.getIteration() > 0 && ref.endsWith(suffix)) ref = ref.substring(0, ref.length() - suffix.length());
+            if (task.getIteration() > 0 && ref.endsWith(suffix)) {
+                ref = ref.substring(0, ref.length() - suffix.length());
+            }
         }
         SystemTaskRegistry registry = registrySupplier.get();
         Boolean async = registry.isSystemTask(task.getTaskType()) ? registry.get(task.getTaskType()).isAsync() : null;
-        String sql = "INSERT INTO task_index "
-                + "(task_id, workflow_id, workflow_route, node_ref, reference_task_name, task_name, task_type, "
-                + "async_task, status, terminal, successful, retry_count, start_time, end_time, duration_ms, "
-                + "scheduled_time, actual_start_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        // async_task 是首次写入时的分类快照，后续任务更新不重分类。
-        sql += upsert("workflow_id", "workflow_route", "node_ref", "reference_task_name",
-                "task_name", "task_type", "status", "terminal", "successful", "retry_count",
-                "start_time", "end_time", "duration_ms", "scheduled_time", "actual_start_time", "update_time");
-        execute(tx, sql, task.getTaskId(), task.getWorkflowInstanceId(), task.getWorkflowType(), ref,
-                task.getReferenceTaskName(), task.getTaskDefName(), task.getTaskType(), async,
-                status == null ? "UNKNOWN" : status.name(), terminal, terminal && status.isSuccessful(),
+        writeIndex(tx, TASK_UPSERT_SQL, TASK_COLUMNS, task.getTaskId(), task.getWorkflowInstanceId(),
+                task.getWorkflowType(), ref, task.getReferenceTaskName(), task.getTaskDefName(), task.getTaskType(),
+                async, status == null ? "UNKNOWN" : status.name(), terminal, terminal && status.isSuccessful(),
                 task.getRetryCount(), start, task.getEndTime(), duration(terminal, start, task.getEndTime()),
                 task.getScheduledTime(), task.getStartTime(), task.getUpdateTime());
-    }
-
-    void removeTask(Connection tx, String taskId) {
-        execute(tx, "DELETE FROM task_index WHERE task_id = ?", taskId);
-    }
-
-    void removeWorkflow(Connection tx, String workflowId) {
-        execute(tx, "DELETE FROM task_index WHERE workflow_id = ?", workflowId);
-        execute(tx, "DELETE FROM workflow_index WHERE workflow_id = ?", workflowId);
     }
 
     @Override
@@ -141,19 +172,23 @@ public class MySqlIndexDAO extends MySqlBaseDAO implements IndexDAO {
             conditions.equal("correlation_id", filter.correlationId());
             conditions.time("start_time", filter.startTime(), filter.endTime());
             String from = " FROM workflow_index" + conditions.sql;
-            long total = select(tx, "SELECT COUNT(*)" + from, conditions.params, rs -> { rs.next(); return rs.getLong(1); });
-            var params = new ArrayList<>(conditions.params);
-            params.add(filter.pageSize()); params.add(filter.offset());
-            List<ExecutionSearch.WorkflowSummary> rows = select(tx, "SELECT *" + from
-                    + " ORDER BY start_time DESC, workflow_id LIMIT ? OFFSET ?", params, rs -> {
-                List<ExecutionSearch.WorkflowSummary> result = new ArrayList<>();
-                while (rs.next()) result.add(new ExecutionSearch.WorkflowSummary(rs.getString("workflow_id"),
-                        rs.getString("workflow_route"), rs.getString("workflow_name"), rs.getInt("workflow_version"),
-                        rs.getString("status"), rs.getString("correlation_id"), rs.getLong("start_time"),
-                        rs.getLong("end_time"), rs.getLong("update_time"), rs.getString("reason_for_incompletion"),
-                        rs.getString("failed_task_id")));
-                return result;
+            long total = select(tx, "SELECT COUNT(*)" + from, conditions.params, rs -> {
+                rs.next();
+                return rs.getLong(1);
             });
+            List<ExecutionSearch.WorkflowSummary> rows = select(tx, "SELECT *" + from
+                    + " ORDER BY start_time DESC, workflow_id LIMIT " + filter.pageSize() + " OFFSET " + filter.offset(),
+                    conditions.params, rs -> {
+                        List<ExecutionSearch.WorkflowSummary> result = new ArrayList<>();
+                        while (rs.next()) {
+                            result.add(new ExecutionSearch.WorkflowSummary(rs.getString("workflow_id"),
+                                    rs.getString("workflow_route"), rs.getString("workflow_name"), rs.getInt("workflow_version"),
+                                    rs.getString("status"), rs.getString("correlation_id"), rs.getLong("start_time"),
+                                    rs.getLong("end_time"), rs.getLong("update_time"), rs.getString("reason_for_incompletion"),
+                                    rs.getString("failed_task_id")));
+                        }
+                        return result;
+                    });
             return new PageList<>(total, filter.pageNum(), filter.pageSize(), rows);
         });
     }
@@ -169,24 +204,30 @@ public class MySqlIndexDAO extends MySqlBaseDAO implements IndexDAO {
             conditions.equal("s.node_ref", filter.nodeRef());
             conditions.equal("s.task_type", filter.taskType());
             conditions.in("s.status", filter.statuses());
-            if (filter.asyncOnly()) conditions.equal("s.async_task", true);
+            if (filter.asyncOnly()) {
+                conditions.sql.append(" AND s.async_task = TRUE");
+            }
             conditions.time("s.start_time", filter.startTime(), filter.endTime());
             String from = " FROM task_index s LEFT JOIN workflow_index w ON w.workflow_id = s.workflow_id" + conditions.sql;
-            long total = select(tx, "SELECT COUNT(*)" + from, conditions.params, rs -> { rs.next(); return rs.getLong(1); });
-            var params = new ArrayList<>(conditions.params);
-            params.add(filter.pageSize()); params.add(filter.offset());
-            List<ExecutionSearch.TaskSummary> rows = select(tx, "SELECT s.*, w.workflow_name, w.correlation_id" + from
-                    + " ORDER BY s.start_time DESC, s.task_id LIMIT ? OFFSET ?", params, rs -> {
-                List<ExecutionSearch.TaskSummary> result = new ArrayList<>();
-                while (rs.next()) result.add(new ExecutionSearch.TaskSummary(rs.getString("task_id"),
-                        rs.getString("workflow_id"), rs.getString("workflow_route"), rs.getString("node_ref"),
-                        rs.getString("reference_task_name"), rs.getString("task_name"), rs.getString("task_type"),
-                        rs.getObject("async_task") == null ? null : rs.getBoolean("async_task"), rs.getString("status"),
-                        rs.getInt("retry_count"), rs.getLong("scheduled_time"), rs.getLong("actual_start_time"),
-                        rs.getLong("end_time"), rs.getLong("update_time"), nullableLong(rs, "duration_ms"),
-                        rs.getString("workflow_name"), rs.getString("correlation_id")));
-                return result;
+            long total = select(tx, "SELECT COUNT(*)" + from, conditions.params, rs -> {
+                rs.next();
+                return rs.getLong(1);
             });
+            List<ExecutionSearch.TaskSummary> rows = select(tx, "SELECT s.*, w.workflow_name, w.correlation_id" + from
+                    + " ORDER BY s.start_time DESC, s.task_id LIMIT " + filter.pageSize() + " OFFSET " + filter.offset(),
+                    conditions.params, rs -> {
+                        List<ExecutionSearch.TaskSummary> result = new ArrayList<>();
+                        while (rs.next()) {
+                            result.add(new ExecutionSearch.TaskSummary(rs.getString("task_id"),
+                                    rs.getString("workflow_id"), rs.getString("workflow_route"), rs.getString("node_ref"),
+                                    rs.getString("reference_task_name"), rs.getString("task_name"), rs.getString("task_type"),
+                                    rs.getObject("async_task") == null ? null : rs.getBoolean("async_task"), rs.getString("status"),
+                                    rs.getInt("retry_count"), rs.getLong("scheduled_time"), rs.getLong("actual_start_time"),
+                                    rs.getLong("end_time"), rs.getLong("update_time"), nullableLong(rs, "duration_ms"),
+                                    rs.getString("workflow_name"), rs.getString("correlation_id")));
+                        }
+                        return result;
+                    });
             return new PageList<>(total, filter.pageNum(), filter.pageSize(), rows);
         });
     }
@@ -194,27 +235,53 @@ public class MySqlIndexDAO extends MySqlBaseDAO implements IndexDAO {
     private static final class Conditions {
         private final StringBuilder sql = new StringBuilder(" WHERE 1 = 1");
         private final List<Object> params = new ArrayList<>();
+
         void equal(String column, Object value) {
-            if (value == null || value instanceof String text && text.isEmpty()) return;
-            sql.append(" AND ").append(column).append(" = ?"); params.add(value);
+            if (value == null || value instanceof String text && text.isEmpty()) {
+                return;
+            }
+            sql.append(" AND ").append(column).append(" = ?");
+            params.add(value);
         }
+
         void in(String column, List<String> values) {
-            if (values.isEmpty()) return;
-            sql.append(" AND ").append(column).append(" IN (")
-                    .append(String.join(",", java.util.Collections.nCopies(values.size(), "?"))).append(")");
+            if (values.isEmpty()) {
+                return;
+            }
+            sql.append(" AND (");
+            for (int start = 0; start < values.size(); start += 1000) {
+                if (start != 0) {
+                    sql.append(" OR ");
+                }
+                int size = Math.min(1000, values.size() - start);
+                sql.append(column).append(" IN (")
+                        .append(String.join(",", Collections.nCopies(size, "?"))).append(")");
+            }
+            sql.append(")");
             params.addAll(values);
         }
+
         void time(String column, Long start, Long end) {
-            if (start != null) { sql.append(" AND ").append(column).append(" >= ?"); params.add(start); }
-            if (end != null) { sql.append(" AND ").append(column).append(" <= ?"); params.add(end); }
+            if (start != null) {
+                sql.append(" AND ").append(column).append(" >= ?");
+                params.add(start);
+            }
+            if (end != null) {
+                sql.append(" AND ").append(column).append(" <= ?");
+                params.add(end);
+            }
         }
     }
 
     @Override
-    public ExecutionStatistics.Page workflows(ExecutionStatistics.Query query) { return aggregate(query, false); }
+    public ExecutionStatistics.Page workflows(ExecutionStatistics.Query query) {
+        return aggregate(query, false);
+    }
 
     @Override
-    public ExecutionStatistics.Page tasks(ExecutionStatistics.Query query) { return aggregate(query, true); }
+    public ExecutionStatistics.Page tasks(ExecutionStatistics.Query query) {
+        return aggregate(query, true);
+    }
 
     @Override
     public ExecutionStatistics.RuntimeOverview overview(ExecutionStatistics.OverviewQuery filter) {
@@ -264,7 +331,7 @@ public class MySqlIndexDAO extends MySqlBaseDAO implements IndexDAO {
 
     private long[] trendCounts(Connection tx, String table, String where, List<Object> filterParams,
             List<Long> boundaries) throws SQLException {
-        // Java 计算浏览器时区的日历边界，避免依赖 MySQL 时区表；SQL 仅聚合计数，不读取实例报文。
+        // Java 计算浏览器时区的日历边界，避免依赖数据库时区表；SQL 仅聚合计数，不读取实例报文。
         StringBuilder bucket = new StringBuilder();
         List<Object> params = new ArrayList<>();
         if (boundaries.size() == 1) {
@@ -278,10 +345,12 @@ public class MySqlIndexDAO extends MySqlBaseDAO implements IndexDAO {
             bucket.append(" ELSE ").append(boundaries.size() - 1).append(" END");
         }
         params.addAll(filterParams);
-        return select(tx, "SELECT " + bucket + " AS time_bucket, COUNT(*) AS calls FROM " + table
-                + " s" + where + " GROUP BY time_bucket", params, rs -> {
+        return select(tx, "SELECT time_bucket, COUNT(*) AS calls FROM (SELECT " + bucket + " AS time_bucket FROM " + table
+                + " s" + where + ") buckets GROUP BY time_bucket", params, rs -> {
             long[] counts = new long[boundaries.size()];
-            while (rs.next()) counts[rs.getInt("time_bucket")] = rs.getLong("calls");
+            while (rs.next()) {
+                counts[rs.getInt("time_bucket")] = rs.getLong("calls");
+            }
             return counts;
         });
     }
@@ -298,22 +367,27 @@ public class MySqlIndexDAO extends MySqlBaseDAO implements IndexDAO {
                 return metrics(rs);
             });
             long total = select(tx, "SELECT COUNT(*) FROM (SELECT " + group + from + where
-                    + " GROUP BY " + group + ") grouped_stats", params, rs -> { rs.next(); return rs.getLong(1); });
-            String identity = tasks ? "s.workflow_route, MAX(w.workflow_name) AS workflow_name, s.node_ref, "
-                    + "MAX(s.task_name) AS task_name, s.task_type, "
-                    : "s.workflow_route, MAX(s.workflow_name) AS workflow_name, ";
-            List<Object> pageParams = new ArrayList<>(params);
-            pageParams.add(filter.pageSize());
-            pageParams.add(filter.offset());
-            // 所有动态标识符来自固定白名单，空耗时排在最后。
+                    + " GROUP BY " + group + ") grouped_stats", params, rs -> {
+                rs.next();
+                return rs.getLong(1);
+            });
+            // 排序表达式来自固定白名单，空耗时排在最后。
             String order = SORTS.get(filter.sort());
-            var rows = select(tx, "SELECT * FROM (SELECT " + identity + AGGREGATES + from + where + " GROUP BY " + group + ") ranked"
-                    + " ORDER BY (" + order + " IS NULL), " + order + (filter.descending() ? " DESC" : " ASC")
-                    + ", workflow_route" + (tasks ? ", node_ref, task_type" : "") + " LIMIT ? OFFSET ?", pageParams, rs -> {
+            String ordering = " ORDER BY CASE WHEN " + order + " IS NULL THEN 1 ELSE 0 END, "
+                    + order + (filter.descending() ? " DESC" : " ASC")
+                    + ", workflow_route" + (tasks ? ", node_ref, task_type" : "");
+            String page = ordering + " LIMIT " + filter.pageSize() + " OFFSET " + filter.offset();
+            String names = tasks ? "MAX(w.workflow_name) AS workflow_name, MAX(s.task_name) AS task_name"
+                    : "MAX(s.workflow_name) AS workflow_name";
+            String sql = "SELECT * FROM (SELECT " + group + ", " + names + ", " + AGGREGATES + from + where
+                    + " GROUP BY " + group + ") ranked" + page;
+            var rows = select(tx, sql, params, rs -> {
                 List<ExecutionStatistics.Row> result = new ArrayList<>();
-                while (rs.next()) result.add(new ExecutionStatistics.Row(rs.getString("workflow_route"),
-                        rs.getString("workflow_name"), tasks ? rs.getString("node_ref") : null,
-                        tasks ? rs.getString("task_name") : null, tasks ? rs.getString("task_type") : null, metrics(rs)));
+                while (rs.next()) {
+                    result.add(new ExecutionStatistics.Row(rs.getString("workflow_route"),
+                            rs.getString("workflow_name"), tasks ? rs.getString("node_ref") : null,
+                            tasks ? rs.getString("task_name") : null, tasks ? rs.getString("task_type") : null, metrics(rs)));
+                }
                 return result;
             });
             return new ExecutionStatistics.Page(summary, rows, total, filter.pageNum(), filter.pageSize());
@@ -327,23 +401,25 @@ public class MySqlIndexDAO extends MySqlBaseDAO implements IndexDAO {
             params.add(nodeRef);
             params.add(taskType);
             String from = " FROM task_index s" + where(filter, true) + " AND s.node_ref = ? AND s.task_type = ?";
-            long total = select(tx, "SELECT COUNT(*)" + from, params, rs -> { rs.next(); return rs.getLong(1); });
-            List<Object> pageParams = new ArrayList<>(params);
-            pageParams.add(filter.pageSize());
-            pageParams.add(filter.offset());
-            var rows = select(tx, "SELECT s.*" + from + " ORDER BY s.start_time DESC, s.task_id LIMIT ? OFFSET ?",
-                    pageParams, rs -> {
+            long total = select(tx, "SELECT COUNT(*)" + from, params, rs -> {
+                rs.next();
+                return rs.getLong(1);
+            });
+            var rows = select(tx, "SELECT s.*" + from + " ORDER BY s.start_time DESC, s.task_id LIMIT "
+                    + filter.pageSize() + " OFFSET " + filter.offset(), params, rs -> {
                 List<ExecutionStatistics.TaskInstance> result = new ArrayList<>();
-                while (rs.next()) result.add(new ExecutionStatistics.TaskInstance(rs.getString("task_id"),
-                        rs.getString("workflow_id"), rs.getString("reference_task_name"), rs.getString("status"),
-                        rs.getInt("retry_count"), rs.getLong("start_time"), rs.getLong("end_time"), nullableLong(rs, "duration_ms")));
+                while (rs.next()) {
+                    result.add(new ExecutionStatistics.TaskInstance(rs.getString("task_id"),
+                            rs.getString("workflow_id"), rs.getString("reference_task_name"), rs.getString("status"),
+                            rs.getInt("retry_count"), rs.getLong("start_time"), rs.getLong("end_time"), nullableLong(rs, "duration_ms")));
+                }
                 return result;
             });
             return new ExecutionStatistics.Instances(rows, total, filter.pageNum(), filter.pageSize());
         });
     }
 
-    private static String where(ExecutionStatistics.Query filter, boolean tasks) {
+    private String where(ExecutionStatistics.Query filter, boolean tasks) {
         return " WHERE s.start_time >= ? AND s.start_time <= ?"
                 + (filter.workflowRoute().isEmpty() ? "" : " AND s.workflow_route = ?")
                 + (tasks && filter.asyncOnly() ? " AND s.async_task = TRUE" : "");
@@ -351,7 +427,9 @@ public class MySqlIndexDAO extends MySqlBaseDAO implements IndexDAO {
 
     private static List<Object> parameters(ExecutionStatistics.Query filter) {
         List<Object> params = new ArrayList<>(List.of(filter.startTime(), filter.endTime()));
-        if (!filter.workflowRoute().isEmpty()) params.add(filter.workflowRoute());
+        if (!filter.workflowRoute().isEmpty()) {
+            params.add(filter.workflowRoute());
+        }
         return params;
     }
 
@@ -374,14 +452,24 @@ public class MySqlIndexDAO extends MySqlBaseDAO implements IndexDAO {
         return terminal && start > 0 && end > 0 && end >= start ? end - start : null;
     }
 
-    private static String upsert(String... columns) {
-        // 对照 Conductor：拒绝较旧的摘要覆盖新状态，update_time 必须最后赋值。
-        return " ON DUPLICATE KEY UPDATE " + java.util.Arrays.stream(columns)
-                .filter(column -> !column.equals("update_time"))
-                .map(column -> column + " = CASE WHEN VALUES(update_time) >= update_time THEN VALUES("
-                        + column + ") ELSE " + column + " END")
-                .collect(java.util.stream.Collectors.joining(", "))
-                + ", update_time = CASE WHEN VALUES(update_time) >= update_time THEN VALUES(update_time) ELSE update_time END";
+    private void writeIndex(Connection tx, String sql, List<String> columns, Object... params) {
+        try (PreparedStatement statement = tx.prepareStatement(sql)) {
+            for (int i = 0; i < params.length; i++) {
+                bindIndexValue(statement, i + 1, columns.get(i), params[i]);
+            }
+            statement.executeUpdate();
+        } catch (SQLException error) {
+            throw new IllegalStateException("执行统计索引更新失败", error);
+        }
+    }
+
+    private void bindIndexValue(PreparedStatement statement, int index, String column, Object value) throws SQLException {
+        switch (column) {
+            case "workflow_name", "task_name", "reason_for_incompletion" -> statement.setString(index, (String) value);
+            case "async_task", "terminal", "successful" -> statement.setObject(index, value, Types.BOOLEAN);
+            case "duration_ms" -> statement.setObject(index, value, Types.BIGINT);
+            default -> statement.setObject(index, value);
+        }
     }
 
     private void execute(Connection tx, String sql, Object... params) {
@@ -396,14 +484,20 @@ public class MySqlIndexDAO extends MySqlBaseDAO implements IndexDAO {
     private <T> T select(Connection tx, String sql, List<Object> params, Reader<T> reader) throws SQLException {
         try (PreparedStatement statement = tx.prepareStatement(sql)) {
             bind(statement, params);
-            try (ResultSet rs = statement.executeQuery()) { return reader.read(rs); }
+            try (ResultSet rs = statement.executeQuery()) {
+                return reader.read(rs);
+            }
         }
     }
 
     private static void bind(PreparedStatement statement, List<Object> params) throws SQLException {
-        for (int i = 0; i < params.size(); i++) statement.setObject(i + 1, params.get(i));
+        for (int i = 0; i < params.size(); i++) {
+            statement.setObject(i + 1, params.get(i));
+        }
     }
 
     @FunctionalInterface
-    private interface Reader<T> { T read(ResultSet rs) throws SQLException; }
+    private interface Reader<T> {
+        T read(ResultSet rs) throws SQLException;
+    }
 }

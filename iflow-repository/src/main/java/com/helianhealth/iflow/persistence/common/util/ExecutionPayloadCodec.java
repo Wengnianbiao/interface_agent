@@ -1,4 +1,4 @@
-package com.helianhealth.iflow.persistence.mysql.dao;
+package com.helianhealth.iflow.persistence.common.util;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -12,26 +12,25 @@ import java.util.zip.GZIPOutputStream;
 /**
  * 执行记录 JSON 的落库编码。
  *
- * <p>OceanBase 更新超过大约 8MB 的 {@code LONGTEXT} 时，耗时会从数秒跳到几十秒，并撞上默认 10 秒的
- * {@code ob_query_timeout}。超过阈值的报文先 gzip，再以 {@code iflow-gz1:} 前缀写入；旧的纯 JSON 行原样读取。
+ * <p>超过阈值的报文先 gzip，再以 {@code iflow-gz1:} 前缀写入；纯 JSON 行原样读取。
  */
-final class ExecutionPayloadCodec {
+public final class ExecutionPayloadCodec {
 
-    static final String PREFIX = "iflow-gz1:";
+    public static final String PREFIX = "iflow-gz1:";
 
-    /** 超过该 UTF-8 字节数才压缩，并在压缩后仍然很大时拉长单条写入超时。 */
-    static final int LARGE_WRITE_BYTES = 4 * 1024 * 1024;
+    /** 超过该 UTF-8 字节数才压缩。 */
+    public static final int LARGE_WRITE_BYTES = 4 * 1024 * 1024;
 
     private static final int DEFAULT_MAX_DECODED_BYTES = 128 * 1024 * 1024;
 
     private final int thresholdBytes;
     private final int maxDecodedBytes;
 
-    ExecutionPayloadCodec() {
+    public ExecutionPayloadCodec() {
         this(LARGE_WRITE_BYTES, DEFAULT_MAX_DECODED_BYTES);
     }
 
-    ExecutionPayloadCodec(int thresholdBytes, int maxDecodedBytes) {
+    public ExecutionPayloadCodec(int thresholdBytes, int maxDecodedBytes) {
         if (thresholdBytes <= 0 || maxDecodedBytes <= 0) {
             throw new IllegalArgumentException("payload limits must be positive");
         }
@@ -39,7 +38,7 @@ final class ExecutionPayloadCodec {
         this.maxDecodedBytes = maxDecodedBytes;
     }
 
-    String encode(String json) {
+    public String encode(String json) {
         if (json == null || utf8ByteLength(json) < thresholdBytes) {
             return json;
         }
@@ -51,7 +50,7 @@ final class ExecutionPayloadCodec {
         return encoded;
     }
 
-    String decode(String stored) {
+    public String decode(String stored) {
         if (stored == null || !stored.startsWith(PREFIX)) {
             return stored;
         }
@@ -63,7 +62,7 @@ final class ExecutionPayloadCodec {
         }
     }
 
-    static int utf8ByteLength(String value) {
+    public static int utf8ByteLength(String value) {
         if (value == null || value.isEmpty()) {
             return 0;
         }

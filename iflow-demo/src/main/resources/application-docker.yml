@@ -3,7 +3,7 @@ server:
 
 spring:
   datasource:
-    driver-class-name: com.mysql.cj.jdbc.Driver
+    driver-class-name: ${SPRING_DATASOURCE_DRIVER_CLASS_NAME:com.mysql.cj.jdbc.Driver}
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://132.147.160.230:2881/iflow?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}
     username: ${SPRING_DATASOURCE_USERNAME:health_user}
     password: ${SPRING_DATASOURCE_PASSWORD:Helian@2022}
@@ -14,6 +14,6 @@ spring:
       connection-test-query: select 1
       auto-commit: false
 
-agent:
+iflow:
   repository:
-    vendor: mysql
+    type: ${IFLOW_REPOSITORY_TYPE:mysql}

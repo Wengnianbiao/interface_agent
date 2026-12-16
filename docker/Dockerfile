@@ -10,6 +10,7 @@ ENV TZ=Asia/Shanghai \
     LANG=C.UTF-8 \
     JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -Dpolyglot.engine.WarnInterpreterOnly=false" \
     PROFILES_ACTIVE=docker \
+    IFLOW_REPOSITORY_TYPE=mysql \
     SPRING_DATASOURCE_URL="jdbc:mysql://132.147.160.230:2881/iflow?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true" \
     SPRING_DATASOURCE_USERNAME=health_user \
     SPRING_DATASOURCE_PASSWORD="Helian@2022"

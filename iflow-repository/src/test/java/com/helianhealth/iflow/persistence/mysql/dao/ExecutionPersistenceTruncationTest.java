@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.helianhealth.iflow.common.domain.metadata.workflow.WorkflowDef;
 import com.helianhealth.iflow.core.dal.ExecutionDAOFacade;
+import com.helianhealth.iflow.core.dao.IndexDAO;
 import com.helianhealth.iflow.core.model.TaskModel;
 import com.helianhealth.iflow.core.model.WorkflowModel;
+import com.helianhealth.iflow.persistence.common.util.PayloadTruncator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -52,7 +54,7 @@ class ExecutionPersistenceTruncationTest {
         when(dataSource.getConnection()).thenReturn(connection);
         when(connection.prepareStatement(anyString())).thenReturn(statement);
         when(statement.executeUpdate()).thenReturn(1);
-        facade = new ExecutionDAOFacade(new MySqlExecutionDAO(dataSource, mapper), mapper);
+        facade = new ExecutionDAOFacade(new MySqlExecutionDAO(dataSource, mapper, mock(IndexDAO.class)), mapper);
     }
 
     @ParameterizedTest

@@ -82,14 +82,35 @@ spring:
     username: ${IFLOW_DB_USERNAME}
     password: ${IFLOW_DB_PASSWORD}
 
-agent:
+iflow:
   repository:
-    vendor: mysql
+    type: mysql
+  queue:
+    type: memory
+  scheduler:
+    enabled: true
 ```
 
 **3. 启动应用**
 
-先按本地 demo 小节中的命令初始化 MySQL，再启动宿主 Spring Boot 应用。Starter 自动装配引擎、五类系统任务、入站网关、控制台、定时调度和 MCP，无需额外包扫描或手动导入配置。控制台页面使用宿主应用的地址和 context path。
+在目标数据库或 schema 中执行对应的建表脚本，配置 `spring.datasource.url`、`spring.datasource.driver-class-name` 和 `iflow.repository.type`，再启动宿主应用。
+
+| 仓储数据库 | `iflow.repository.type` | JDBC 驱动类 | 建表脚本 |
+|---|---|---|---|
+| MySQL | `mysql` | `com.mysql.cj.jdbc.Driver` | [MySQL](docs/init_mysql/02_schema.sql) |
+| PostgreSQL | `postgres` 或 `postgresql` | `org.postgresql.Driver` | [PostgreSQL](docs/init_postgres/02_schema.sql) |
+| SQL Server 2016+（数据库兼容级别 130+） | `sqlserver` | `com.microsoft.sqlserver.jdbc.SQLServerDriver` | [SQL Server](docs/init_sqlserver/02_schema.sql) |
+| Oracle 19c+ | `oracle` | `oracle.jdbc.OracleDriver` | [Oracle，使用 SQL*Plus 或 SQLcl 执行](docs/init_oracle/02_schema.sql) |
+| openGauss 6.0+（PG 兼容模式） | `opengauss` | `org.opengauss.Driver` | [openGauss，使用 gsql 执行](docs/init_opengauss/02_schema.sql) |
+| KingbaseES（PG 兼容模式） | `kingbase` | `com.kingbase8.Driver` | [共用建表脚本](docs/init_postgres/02_schema.sql) |
+
+Starter 自动装配引擎、五类系统任务、入站网关、控制台、定时调度和 MCP。宿主可单独提供 `IndexDAO`、`ExecutionDAO`、`MetadataDAO` 或 `WorkflowScheduleDAO` Bean。控制台页面使用宿主应用的地址和 context path。
+
+可在已建表的独立测试库运行 `RepositoryContractTest`，验证实际驱动下的索引、版本和定时计划行为。设置 `IFLOW_TEST_REPOSITORY_TYPE`、`IFLOW_TEST_JDBC_URL`、`IFLOW_TEST_JDBC_USER` 和 `IFLOW_TEST_JDBC_PASSWORD` 后执行：
+
+```bash
+mvn -pl iflow-repository -am -Dtest=RepositoryContractTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
 
 默认构建和 Starter 依赖均不包含 demo。
 

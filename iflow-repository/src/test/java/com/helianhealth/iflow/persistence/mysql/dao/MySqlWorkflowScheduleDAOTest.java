@@ -63,6 +63,14 @@ class MySqlWorkflowScheduleDAOTest {
     }
 
     @Test
+    void canAdvanceScheduleWithExplicitNullInput() {
+        dao.create(schedule("no_input", "无入参", true, DUE, new StartWorkflowRequest("sync", null, null)));
+        WorkflowSchedule loaded = dao.findByName("no_input").orElseThrow();
+        assertNull(loaded.getStartWorkflowRequest().getInput());
+        assertTrue(dao.advance(loaded, DUE.plusSeconds(60)));
+    }
+
+    @Test
     void sameDisplayNameIsAllowedAndDuplicateIdentifierIsRejected() {
         dao.create(schedule("sync_lab_results", "每天同步检验结果", true, DUE));
         dao.create(schedule("other_job", "每天同步检验结果", true, DUE));
