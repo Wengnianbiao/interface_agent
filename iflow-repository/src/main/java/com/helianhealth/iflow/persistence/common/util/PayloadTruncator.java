@@ -19,7 +19,7 @@ import java.util.Map;
  */
 public final class PayloadTruncator {
 
-    public static final int MAX_CHARS = 1_000_000;
+    public static final int MAX_CHARS = 2_000_000;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PayloadTruncator.class);
 

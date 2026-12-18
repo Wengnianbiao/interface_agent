@@ -49,9 +49,10 @@ public class OpenGaussExecutionDAO extends JdbcBaseDAO implements ExecutionDAO {
     private final ExecutionJsonSupport jsonSupport;
     private final IndexDAO indexDAO;
 
-    public OpenGaussExecutionDAO(DataSource dataSource, ObjectMapper objectMapper, IndexDAO indexDAO) {
+    public OpenGaussExecutionDAO(
+            DataSource dataSource, ObjectMapper objectMapper, IndexDAO indexDAO, int maxPayloadChars) {
         super(objectMapper, dataSource);
-        this.jsonSupport = new ExecutionJsonSupport(objectMapper);
+        this.jsonSupport = new ExecutionJsonSupport(objectMapper, maxPayloadChars);
         this.indexDAO = indexDAO;
     }
 

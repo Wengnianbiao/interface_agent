@@ -12,6 +12,7 @@ import com.helianhealth.iflow.core.dao.MetadataDAO;
 import com.helianhealth.iflow.core.execution.tasks.SystemTaskRegistry;
 import com.helianhealth.iflow.core.model.TaskModel;
 import com.helianhealth.iflow.core.model.WorkflowModel;
+import com.helianhealth.iflow.persistence.common.util.PayloadTruncator;
 import com.helianhealth.iflow.persistence.kingbase.config.KingbaseRepositoryConfiguration;
 import com.helianhealth.iflow.persistence.kingbase.dao.KingbaseExecutionDAO;
 import com.helianhealth.iflow.persistence.kingbase.dao.KingbaseIndexDAO;
@@ -164,7 +165,7 @@ class VendorRepositorySqlTest {
     void postgresAndOpenGaussAndKingbaseSqlContracts() throws Exception {
         // PostgreSQL
         MockJdbc pgMock = mockJdbc();
-        var pgExec = new PostgresExecutionDAO(pgMock.dataSource, MAPPER, mock(IndexDAO.class));
+        var pgExec = new PostgresExecutionDAO(pgMock.dataSource, MAPPER, mock(IndexDAO.class), PayloadTruncator.MAX_CHARS);
         pgExec.createWorkflow(workflow("pg-1", "demo", WorkflowModel.Status.RUNNING));
         verify(pgMock.connection).prepareStatement(contains("ON CONFLICT (workflow_type, workflow_id) DO NOTHING"));
         var pgMeta = new PostgresMetadataDAO(pgMock.dataSource, MAPPER);
@@ -191,7 +192,7 @@ class VendorRepositorySqlTest {
 
         // openGauss
         MockJdbc ogMock = mockJdbc();
-        var ogExec = new OpenGaussExecutionDAO(ogMock.dataSource, MAPPER, mock(IndexDAO.class));
+        var ogExec = new OpenGaussExecutionDAO(ogMock.dataSource, MAPPER, mock(IndexDAO.class), PayloadTruncator.MAX_CHARS);
         ogExec.createWorkflow(workflow("og-1", "demo", WorkflowModel.Status.RUNNING));
         verify(ogMock.connection).prepareStatement(contains("ON DUPLICATE KEY UPDATE NOTHING"));
         var ogMeta = new OpenGaussMetadataDAO(ogMock.dataSource, MAPPER);
@@ -204,7 +205,7 @@ class VendorRepositorySqlTest {
 
         // Kingbase
         MockJdbc kbMock = mockJdbc();
-        var kbExec = new KingbaseExecutionDAO(kbMock.dataSource, MAPPER, mock(IndexDAO.class));
+        var kbExec = new KingbaseExecutionDAO(kbMock.dataSource, MAPPER, mock(IndexDAO.class), PayloadTruncator.MAX_CHARS);
         kbExec.createWorkflow(workflow("kb-1", "demo", WorkflowModel.Status.RUNNING));
         verify(kbMock.connection).prepareStatement(contains("ON CONFLICT (workflow_type, workflow_id) DO NOTHING"));
         var kbMeta = new KingbaseMetadataDAO(kbMock.dataSource, MAPPER);
@@ -235,7 +236,7 @@ class VendorRepositorySqlTest {
     @Test
     void oracleSqlAndClobContracts() throws Exception {
         MockJdbc mock = mockJdbc();
-        var execution = new OracleExecutionDAO(mock.dataSource, MAPPER, mock(IndexDAO.class));
+        var execution = new OracleExecutionDAO(mock.dataSource, MAPPER, mock(IndexDAO.class), PayloadTruncator.MAX_CHARS);
         execution.createWorkflow(workflow("ora-1", "demo", WorkflowModel.Status.RUNNING));
         verify(mock.connection).prepareStatement(contains("IGNORE_ROW_ON_DUPKEY_INDEX(workflow_pending (workflow_type, workflow_id))"));
         verify(mock.statement, atLeastOnce()).setClob(eq(3), any(Reader.class));
@@ -273,7 +274,7 @@ class VendorRepositorySqlTest {
     @Test
     void sqlServerSqlContracts() throws Exception {
         MockJdbc mock = mockJdbc();
-        var execution = new SqlServerExecutionDAO(mock.dataSource, MAPPER, mock(IndexDAO.class));
+        var execution = new SqlServerExecutionDAO(mock.dataSource, MAPPER, mock(IndexDAO.class), PayloadTruncator.MAX_CHARS);
         execution.createWorkflow(workflow("ss-1", "demo", WorkflowModel.Status.RUNNING));
         verify(mock.connection).prepareStatement(contains("MERGE INTO workflow_pending WITH (HOLDLOCK) AS stored"));
         execution.getInProgressTaskCount("HTTP");

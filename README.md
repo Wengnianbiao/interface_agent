@@ -106,6 +106,16 @@ iflow:
 
 Starter 自动装配引擎、五类系统任务、入站网关、控制台、定时调度和 MCP。宿主可单独提供 `IndexDAO`、`ExecutionDAO`、`MetadataDAO` 或 `WorkflowScheduleDAO` Bean。控制台页面使用宿主应用的地址和 context path。
 
+内置仓储使用 `iflow.repository.execution-payload-max-chars` 控制执行数据的落库截断上限，默认 `2000000`，最小为 `2`。工作流和任务的输入、输出各自按序列化后的完整 JSON 字符数计量。包含 Base64 的报文可按整份输入或输出的长度调高上限，例如在应用的 `application.yml` 中配置：
+
+```yaml
+iflow:
+  repository:
+    execution-payload-max-chars: 3000000
+```
+
+应用重启后，配置作用于后续写入。已截断的数据需要用原始报文重新执行才能完整写入。
+
 可在已建表的独立测试库运行 `RepositoryContractTest`，验证实际驱动下的索引、版本和定时计划行为。设置 `IFLOW_TEST_REPOSITORY_TYPE`、`IFLOW_TEST_JDBC_URL`、`IFLOW_TEST_JDBC_USER` 和 `IFLOW_TEST_JDBC_PASSWORD` 后执行：
 
 ```bash

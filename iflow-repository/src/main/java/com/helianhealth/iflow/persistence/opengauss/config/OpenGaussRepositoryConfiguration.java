@@ -5,12 +5,14 @@ import com.helianhealth.iflow.core.dao.ExecutionDAO;
 import com.helianhealth.iflow.core.dao.IndexDAO;
 import com.helianhealth.iflow.core.dao.MetadataDAO;
 import com.helianhealth.iflow.core.execution.tasks.SystemTaskRegistry;
+import com.helianhealth.iflow.persistence.common.util.PayloadTruncator;
 import com.helianhealth.iflow.persistence.opengauss.dao.OpenGaussExecutionDAO;
 import com.helianhealth.iflow.persistence.opengauss.dao.OpenGaussIndexDAO;
 import com.helianhealth.iflow.persistence.opengauss.dao.OpenGaussMetadataDAO;
 import com.helianhealth.iflow.persistence.opengauss.dao.OpenGaussWorkflowScheduleDAO;
 import com.helianhealth.iflow.scheduler.dao.WorkflowScheduleDAO;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -27,8 +29,10 @@ public class OpenGaussRepositoryConfiguration {
     public OpenGaussExecutionDAO openGaussExecutionDAO(
             DataSource dataSource,
             ObjectMapper objectMapper,
-            IndexDAO indexDAO) {
-        return new OpenGaussExecutionDAO(dataSource, objectMapper, indexDAO);
+            IndexDAO indexDAO,
+            @Value("${iflow.repository.execution-payload-max-chars:" + PayloadTruncator.MAX_CHARS + "}")
+            int maxPayloadChars) {
+        return new OpenGaussExecutionDAO(dataSource, objectMapper, indexDAO, maxPayloadChars);
     }
 
     @Bean

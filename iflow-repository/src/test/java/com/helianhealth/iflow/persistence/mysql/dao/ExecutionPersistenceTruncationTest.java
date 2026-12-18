@@ -54,7 +54,7 @@ class ExecutionPersistenceTruncationTest {
         when(dataSource.getConnection()).thenReturn(connection);
         when(connection.prepareStatement(anyString())).thenReturn(statement);
         when(statement.executeUpdate()).thenReturn(1);
-        facade = new ExecutionDAOFacade(new MySqlExecutionDAO(dataSource, mapper, mock(IndexDAO.class)), mapper);
+        facade = new ExecutionDAOFacade(new MySqlExecutionDAO(dataSource, mapper, mock(IndexDAO.class), MAX_CHARS), mapper);
     }
 
     @ParameterizedTest

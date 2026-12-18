@@ -26,7 +26,7 @@ class ExecutionJsonSupportTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ExecutionJsonSupport support =
-            new ExecutionJsonSupport(objectMapper);
+            new ExecutionJsonSupport(objectMapper, PayloadTruncator.MAX_CHARS);
 
     @ParameterizedTest
     @EnumSource(value = WorkflowModel.Status.class, names = {"TERMINATED", "INTERRUPTED"})
@@ -83,7 +83,7 @@ class ExecutionJsonSupportTest {
     @Test
     void largeTaskAndWorkflowPayloadsRoundTripThroughCompression() {
         ExecutionPayloadCodec codec = new ExecutionPayloadCodec(32, 1024 * 1024);
-        ExecutionJsonSupport compressing = new ExecutionJsonSupport(objectMapper, codec);
+        ExecutionJsonSupport compressing = new ExecutionJsonSupport(objectMapper, codec, PayloadTruncator.MAX_CHARS);
         String body = "fee-service-item-".repeat(40);
 
         TaskModel task = new TaskModel();
@@ -219,8 +219,10 @@ class ExecutionJsonSupportTest {
         workflow.setOutput(output);
         JsonNode original = objectMapper.valueToTree(output);
 
-        JsonNode storedTaskOutput = objectMapper.readTree(support.toTaskPayload(task)).get("outputData");
-        JsonNode storedWorkflowOutput = objectMapper.readTree(support.toWorkflowPayload(workflow)).get("output");
+        TaskModel restoredTask = support.fromTaskPayload(support.toTaskPayload(task));
+        WorkflowModel restoredWorkflow = support.fromWorkflowPayload(support.toWorkflowPayload(workflow));
+        JsonNode storedTaskOutput = objectMapper.valueToTree(restoredTask.getOutputData());
+        JsonNode storedWorkflowOutput = objectMapper.valueToTree(restoredWorkflow.getOutput());
 
         assertEquals(original.getNodeType(), storedTaskOutput.getNodeType());
         assertEquals(original.getNodeType(), storedWorkflowOutput.getNodeType());

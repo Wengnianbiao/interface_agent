@@ -6,6 +6,7 @@ import com.helianhealth.iflow.core.dao.IndexDAO;
 import com.helianhealth.iflow.core.model.TaskModel;
 import com.helianhealth.iflow.core.model.WorkflowModel;
 import com.helianhealth.iflow.persistence.common.util.ExecutionJsonSupport;
+import com.helianhealth.iflow.persistence.common.util.PayloadTruncator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -66,8 +67,8 @@ class MySqlExecutionDAOTest {
         lenient().when(connection.prepareStatement(anyString())).thenReturn(statement);
         lenient().when(statement.executeUpdate()).thenReturn(1);
         ObjectMapper mapper = new ObjectMapper();
-        dao = new MySqlExecutionDAO(dataSource, mapper, indexDAO);
-        jsonSupport = new ExecutionJsonSupport(mapper);
+        dao = new MySqlExecutionDAO(dataSource, mapper, indexDAO, PayloadTruncator.MAX_CHARS);
+        jsonSupport = new ExecutionJsonSupport(mapper, PayloadTruncator.MAX_CHARS);
     }
 
     @Test

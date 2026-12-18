@@ -19,10 +19,12 @@ import com.helianhealth.iflow.core.model.TaskModel;
 import com.helianhealth.iflow.core.model.WorkflowModel;
 import com.helianhealth.iflow.core.service.MetadataService;
 import com.helianhealth.iflow.core.utils.ParametersUtils;
+import com.helianhealth.iflow.persistence.common.util.PayloadTruncator;
 import com.helianhealth.iflow.persistence.mysql.config.MySqlRepositoryConfiguration;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -57,7 +59,7 @@ class ExecutionIndexIntegrationTest {
             @Override public boolean isAsync() { return true; }
         }, new WorkflowSystemTask("INLINE") {}));
         statistics = new MySqlIndexDAO(dataSource, mapper, registry);
-        executions = new MySqlExecutionDAO(dataSource, mapper, statistics);
+        executions = new MySqlExecutionDAO(dataSource, mapper, statistics, PayloadTruncator.MAX_CHARS);
         try (var connection = dataSource.getConnection()) {
             ScriptUtils.executeSqlScript(connection, new FileSystemResource("../docs/init_mysql/02_schema.sql"));
         }
@@ -488,6 +490,63 @@ class ExecutionIndexIntegrationTest {
             } else if (initialKeyword != null) {
                 assertEquals(0, statistics.searchWorkflows(new ExecutionSearch.WorkflowQuery(List.of(), null,
                         List.of(), id, initialKeyword, null, null, 1, 20)).getTotal());
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({",true", "1000000,false"})
+    @Timeout(15)
+    void queuedTaskReloadsBase64UsingRepositoryPayloadLimit(Integer limit, boolean expectComplete) {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
+                    "iflow.repository.type", "mysql",
+                    "iflow.workflow-execution.sweeper.enabled", false)));
+            if (limit != null) {
+                context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("limit",
+                        Map.of("iflow.repository.execution-payload-max-chars", limit)));
+            }
+            context.registerBean(DataSource.class, () -> dataSource);
+            context.registerBean(ObjectMapper.class, () -> mapper);
+            context.register(IflowCoreConfiguration.class, MySqlRepositoryConfiguration.class);
+            context.registerBean("reportHttpTask", WorkflowSystemTask.class, () -> new WorkflowSystemTask("HTTP") {
+                @Override
+                public boolean isAsync() {
+                    return true;
+                }
+
+                @Override
+                public void start(WorkflowModel workflow, TaskModel task, WorkflowExecutor executor) {
+                    task.setOutputData(task.getInputData().get("base64"));
+                    task.setStatus(TaskModel.Status.COMPLETED);
+                }
+            });
+            context.refresh();
+
+            var report = WorkflowTask.builder().name("report").taskReferenceName("report").type("HTTP")
+                    .inputParameters(Map.of("base64", "${workflow.input.base64}", "details", "${workflow.input.details}",
+                            "notes", "${workflow.input.notes}"))
+                    .build();
+            var definition = WorkflowDef.builder().route("report").name("报告").version(1)
+                    .tasks(List.of(report)).build();
+            context.getBean(MetadataService.class).registerWorkflowDef(definition);
+
+            String base64 = "QUJD".repeat(120_000);
+            var input = new StartWorkflowInput();
+            input.setRoute(definition.getRoute());
+            input.setVersion(definition.getVersion());
+            input.setWorkflowInput(Map.of(
+                    "base64", base64, "details", "d".repeat(300_000), "notes", "n".repeat(300_000)));
+
+            var result = context.getBean(WorkflowExecutor.class).startWorkflowSync(input);
+
+            assertEquals(WorkflowModel.Status.COMPLETED, result.getStatus());
+            if (expectComplete) {
+                assertTrue(input.getWorkflowInput().equals(result.getInput()), "The stored workflow input should be complete");
+                assertTrue(base64.equals(result.getOutput()), "The queued task should return the full Base64 field");
+            } else {
+                assertTrue(((String) result.getInput().get("base64")).contains("已截断"));
+                assertTrue(((String) result.getOutput()).contains("已截断"));
             }
         }
     }

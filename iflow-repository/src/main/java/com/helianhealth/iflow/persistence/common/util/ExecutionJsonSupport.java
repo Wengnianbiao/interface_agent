@@ -21,14 +21,14 @@ public final class ExecutionJsonSupport {
     private final ExecutionPayloadCodec payloadCodec;
     private final PayloadTruncator payloadTruncator;
 
-    public ExecutionJsonSupport(ObjectMapper objectMapper) {
-        this(objectMapper, new ExecutionPayloadCodec());
+    public ExecutionJsonSupport(ObjectMapper objectMapper, int maxPayloadChars) {
+        this(objectMapper, new ExecutionPayloadCodec(), maxPayloadChars);
     }
 
-    public ExecutionJsonSupport(ObjectMapper objectMapper, ExecutionPayloadCodec payloadCodec) {
+    ExecutionJsonSupport(ObjectMapper objectMapper, ExecutionPayloadCodec payloadCodec, int maxPayloadChars) {
         this.objectMapper = objectMapper;
         this.payloadCodec = payloadCodec;
-        this.payloadTruncator = new PayloadTruncator(objectMapper);
+        this.payloadTruncator = new PayloadTruncator(objectMapper, maxPayloadChars);
     }
 
     public String toWorkflowPayload(WorkflowModel workflow) {
